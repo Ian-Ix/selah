@@ -1,0 +1,510 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useStore } from '../store';
+import { BOOK_BY_ID, BOOKS, GENRE_COLORS } from '../data/books';
+import { TRANSLATIONS, COMMENTARIES, PERSPECTIVE_COLORS } from '../data/sources';
+import { getChapter, getCommentary, type Chapter, type CommentaryChapter } from '../lib/api';
+import { annotate, type Target } from '../lib/annotate';
+import { parseHumanRef } from '../lib/refs';
+import { EVENTS } from '../data/events';
+import { PERSON_BY_ID } from '../data/people';
+import { PLACE_BY_ID } from '../data/places';
+import { ERA_BY_ID } from '../data/eras';
+import { formatYear } from '../data/books';
+import { EntityTip, type TipState } from '../components/EntityTip';
+import { WordStudy } from '../components/WordStudy';
+import { Peek } from '../components/Peek';
+import { KeyCard } from '../components/KeyCard';
+import { KeyError, trackFums } from '../lib/licensed';
+import { IconChevronL, IconChevronR, IconClose, IconColumns, IconPanel, IconSearch } from '../components/Icons';
+
+function useChapter(translation: string, book: string, chapter: number) {
+  const [data, setData] = useState<Chapter | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const provider = TRANSLATIONS.find((x) => x.id === translation)?.provider;
+  const key = useStore((s) => (provider ? s.keys[provider] : ''));
+  useEffect(() => {
+    let live = true;
+    setError(null);
+    getChapter(translation, book, chapter)
+      .then((c) => live && setData(c))
+      .catch((e) => live && setError(e));
+    return () => {
+      live = false;
+    };
+  }, [translation, book, chapter, key]);
+  return { data: data && data.book === book && data.chapter === chapter && data.translation === translation ? data : null, error };
+}
+
+function effectiveTranslation(id: string, book: string) {
+  const t = TRANSLATIONS.find((x) => x.id === id);
+  const nt = BOOK_BY_ID[book]?.testament === 'NT';
+  if ((t?.otOnly && nt) || (t?.ntOnly && !nt)) return 'BSB';
+  return id;
+}
+
+/* ------------------------------------------------------------------ */
+
+function ChapterText({
+  translation, book, chapter, onTarget, onLeave, onVerse, opts,
+}: {
+  translation: string; book: string; chapter: number;
+  onTarget: (t: Target, el: HTMLElement, click: boolean) => void;
+  onLeave: () => void;
+  onVerse: (n: number) => void;
+  opts: { words: boolean; entities: boolean };
+}) {
+  const tr = effectiveTranslation(translation, book);
+  const { data, error } = useChapter(tr, book, chapter);
+  const highlight = useStore((s) => s.highlight);
+  const selected = useStore((s) => s.selectedVerse);
+
+  useEffect(() => {
+    if (!data || !highlight) return;
+    const el = document.getElementById(`v-${tr}-${highlight.from}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [data, highlight, tr]);
+
+  useEffect(() => {
+    if (data?.fumsToken) trackFums(data.fumsToken);
+  }, [data]);
+
+  const [editKey, setEditKey] = useState(false);
+  const meta = TRANSLATIONS.find((x) => x.id === tr);
+
+  if (error instanceof KeyError || (editKey && meta?.provider))
+    return (
+      <KeyCard
+        provider={error instanceof KeyError ? error.provider : meta!.provider!}
+        translationName={meta?.short ?? tr}
+        reason={error instanceof KeyError ? error.reason : undefined}
+        message={error instanceof Error ? error.message : undefined}
+        onDone={editKey ? () => setEditKey(false) : undefined}
+      />
+    );
+  if (error) return <p className="muted">Couldn’t load this chapter ({String(error)}). Check your connection and try again.</p>;
+  if (!data)
+    return (
+      <div>
+        {Array.from({ length: 9 }).map((_, i) => (
+          <div key={i} className="skeleton" style={{ height: 18, margin: '16px 0', width: `${70 + ((i * 37) % 30)}%` }} />
+        ))}
+      </div>
+    );
+
+  return (
+    <div className="text">
+      {data.verses.map((v) => {
+        const segs = annotate(v.text, book, chapter, opts);
+        const hl = highlight && v.number >= highlight.from && v.number <= highlight.to;
+        return (
+          <span key={v.number}>
+            {v.heading && <h3>{v.heading}</h3>}
+            <span id={`v-${tr}-${v.number}`} className={`verse ${v.poetry ? 'poetry' : ''} ${hl ? 'hl' : ''} ${selected === v.number ? 'sel' : ''} ${v.jesus ? 'jesus' : ''}`}>
+              <button className="vnum" onClick={() => onVerse(v.number)} aria-label={`Verse ${v.number}: commentary`}>{v.number}</button>
+              {segs.map((s, i) =>
+                s.target ? (
+                  <span
+                    key={i}
+                    className={s.target.kind === 'word' ? 'wrd' : `ent ${s.target.kind}`}
+                    onMouseEnter={(e) => onTarget(s.target!, e.currentTarget, false)}
+                    onMouseLeave={onLeave}
+                    onClick={(e) => onTarget(s.target!, e.currentTarget, true)}
+                  >
+                    {s.text}
+                  </span>
+                ) : (
+                  <span key={i}>{s.text}</span>
+                ),
+              )}
+              {v.noteIds.map((n) => (
+                <sup key={n} className="fn" title={data.footnotes[n]}>†</sup>
+              ))}{' '}
+            </span>
+          </span>
+        );
+      })}
+      {data.copyright && (
+        <p className="copyright-note">
+          {data.copyrightUrl ? <a href={data.copyrightUrl} target="_blank" rel="noreferrer">{data.copyright}</a> : data.copyright}
+          {meta?.provider && <button className="link-btn" onClick={() => setEditKey(true)}>API key</button>}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function BookPicker({ onClose }: { onClose: () => void }) {
+  const { book, goChapter } = useStore();
+  const openRef = useStore((s) => s.openRef);
+  const [sel, setSel] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const filtered = BOOKS.filter((b) => b.name.toLowerCase().includes(q.trim().toLowerCase().replace(/\d+[:.]?\d*$/, '').trim()));
+  const go = () => {
+    const r = parseHumanRef(q);
+    if (r) {
+      openRef(r);
+      onClose();
+    }
+  };
+  const chosen = sel ? BOOK_BY_ID[sel] : null;
+  return (
+    <motion.div className="picker-wrap" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+      <motion.div className="picker glass" initial={{ y: -16, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: -10, opacity: 0 }} transition={{ type: 'spring', stiffness: 300, damping: 30 }} onClick={(e) => e.stopPropagation()}>
+        <div className="picker-top">
+          <label className="search">
+            <IconSearch />
+            <input autoFocus placeholder="Type a book or reference — e.g. “Rom 8:28”" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} />
+          </label>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><IconClose /></button>
+        </div>
+        <div className="picker-body scroll-y">
+          {chosen ? (
+            <>
+              <button className="btn ghost" onClick={() => setSel(null)}><IconChevronL /> All books</button>
+              <h2 className="serif" style={{ fontSize: 34, fontWeight: 500, margin: '10px 4px 0' }}>{chosen.name}</h2>
+              <div className="muted" style={{ margin: '2px 4px 0', fontSize: 13 }}>{chosen.genre} · {chosen.author}</div>
+              <div className="ch-grid">
+                {Array.from({ length: chosen.chapters }, (_, i) => (
+                  <button key={i} className="ch-btn" onClick={() => { goChapter(chosen.id, i + 1); onClose(); }}>{i + 1}</button>
+                ))}
+              </div>
+            </>
+          ) : (
+            (['OT', 'NT'] as const).map((t) => (
+              <div key={t}>
+                <div className="testament">{t === 'OT' ? 'Old Testament' : 'New Testament'}</div>
+                <div className="book-grid">
+                  {filtered.filter((b) => b.testament === t).map((b) => (
+                    <button key={b.id} className={`book-btn ${b.id === book ? 'on' : ''}`} onClick={() => (b.chapters === 1 ? (goChapter(b.id, 1), onClose()) : setSel(b.id))}>
+                      <span className="g" style={{ background: GENRE_COLORS[b.genre] }} />
+                      {b.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function strip(s: string) {
+  return s.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
+}
+
+function CommentaryCard({ id, data, verse }: { id: string; data: CommentaryChapter | null | undefined; verse: number | null }) {
+  const meta = COMMENTARIES.find((c) => c.id === id)!;
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [verse]);
+  let text: string | undefined;
+  let from: number | undefined;
+  if (data) {
+    if (verse === null) text = data.intro;
+    else {
+      const keys = Object.keys(data.verses).map(Number).filter((k) => k <= verse).sort((a, b) => b - a);
+      from = keys[0];
+      text = from !== undefined ? data.verses[from] : undefined;
+    }
+  }
+  if (data === null || (data && !text)) return null; // commentary does not cover this passage
+  const color = PERSPECTIVE_COLORS[meta.perspective];
+  return (
+    <motion.div className="cm" layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="cm-head">
+        <div>
+          <b>{meta.author}</b>
+          <div className="muted" style={{ fontSize: 12 }}>{meta.name}, {meta.year}{from !== undefined && verse !== null && from !== verse ? ` · on v. ${from}ff.` : ''}</div>
+        </div>
+        <span className="cm-tag" style={{ background: `color-mix(in srgb, ${color} 14%, transparent)`, color }}>{meta.perspective}</span>
+      </div>
+      {data === undefined ? (
+        <>
+          <div className="skeleton" style={{ marginBottom: 8 }} />
+          <div className="skeleton" style={{ width: '80%' }} />
+        </>
+      ) : (
+        <>
+          <div className={`cm-body ${open ? 'open' : ''}`}>{strip(text!)}</div>
+          {text!.length > 600 && <button className="cm-more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read more'}</button>}
+        </>
+      )}
+    </motion.div>
+  );
+}
+
+function CommentaryPanel() {
+  const { book, chapter, selectedVerse, commentaries, toggleCommentary } = useStore();
+  const [data, setData] = useState<Record<string, CommentaryChapter | null>>({});
+  useEffect(() => {
+    let live = true;
+    setData({});
+    for (const id of commentaries) {
+      getCommentary(id, book, chapter).then((c) => live && setData((d) => ({ ...d, [id]: c })));
+    }
+    return () => {
+      live = false;
+    };
+  }, [book, chapter, commentaries.join()]);
+
+  const available = Object.entries(data).filter(([, v]) => v).length;
+  const loading = commentaries.some((c) => !(c in data));
+  return (
+    <div>
+      <div className="label" style={{ marginBottom: 8 }}>Voices</div>
+      <div className="persp">
+        {COMMENTARIES.map((c) => (
+          <button key={c.id} className="chip" aria-pressed={commentaries.includes(c.id)} onClick={() => toggleCommentary(c.id)} title={`${c.name} (${c.perspective})`}>
+            <span className="dot" style={{ background: PERSPECTIVE_COLORS[c.perspective] }} />
+            {c.author.split(' (')[0].replace('Jamieson, Fausset & Brown', 'JFB')}
+          </button>
+        ))}
+      </div>
+      <div className="serif" style={{ fontSize: 22, margin: '6px 0 12px' }}>
+        {selectedVerse === null ? `Introductions to ${BOOK_BY_ID[book].name} ${chapter}` : `On ${BOOK_BY_ID[book].name} ${chapter}:${selectedVerse}`}
+      </div>
+      {selectedVerse === null && <p className="muted" style={{ marginTop: -6, fontSize: 13 }}>Tap a verse number to read verse-by-verse comment.</p>}
+      {commentaries.map((id) => (
+        <CommentaryCard key={id} id={id} data={id in data ? data[id] : undefined} verse={selectedVerse} />
+      ))}
+      {!loading && available === 0 && <div className="side-empty">None of the selected commentaries cover this chapter. Try adding another voice above.</div>}
+    </div>
+  );
+}
+
+function ChapterContext() {
+  const { book, chapter } = useStore();
+  const peek = useStore((s) => s.peek);
+  const showIn = useStore((s) => s.showIn);
+  const tr = effectiveTranslation(useStore((s) => s.translation), book);
+  const { data } = useChapter(tr, book, chapter);
+  const found = useMemo(() => {
+    const people = new Set<string>();
+    const places = new Set<string>();
+    for (const v of data?.verses ?? []) {
+      for (const s of annotate(v.text, book, chapter, { words: false, entities: true })) {
+        if (s.target?.kind === 'person') people.add(s.target.id);
+        if (s.target?.kind === 'place') places.add(s.target.id);
+      }
+    }
+    return { people: [...people], places: [...places] };
+  }, [data, book, chapter]);
+  const events = EVENTS.filter((e) => e.ref.startsWith(`${book} ${chapter}:`));
+  return (
+    <div>
+      {events.length > 0 && (
+        <>
+          <div className="sec" style={{ marginTop: 0 }}>Events in this chapter</div>
+          <div className="rel-list">
+            {events.map((e) => (
+              <button key={e.id} className="rel" onClick={() => showIn('timeline', { kind: 'event', id: e.id })}>
+                <span className="dot" style={{ background: ERA_BY_ID[e.era].color }} />
+                <span>{e.title}</span>
+                <span className="ref">{e.year === null ? 'undated' : formatYear(e.year)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="sec">People</div>
+      {found.people.length ? (
+        <div className="refchips">{found.people.map((id) => <button key={id} className="refchip" onClick={() => peek({ kind: 'person', id })}>{PERSON_BY_ID[id].name}</button>)}</div>
+      ) : <div className="muted" style={{ fontSize: 13 }}>No catalogued people named here yet.</div>}
+      <div className="sec">Places</div>
+      {found.places.length ? (
+        <div className="refchips">{found.places.map((id) => <button key={id} className="refchip" style={{ color: 'var(--place)' }} onClick={() => showIn('map', { kind: 'place', id })}>{PLACE_BY_ID[id].name}</button>)}</div>
+      ) : <div className="muted" style={{ fontSize: 13 }}>No catalogued places named here yet.</div>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+export function Reader() {
+  const { book, chapter, translation, compareWith, setTranslation, setCompare, goChapter, selectVerse, keys } = useStore();
+  const b = BOOK_BY_ID[book];
+  const [picker, setPicker] = useState(false);
+  const [tab, setTab] = useState<'commentary' | 'word' | 'context'>('commentary');
+  const [word, setWord] = useState<string | null>(null);
+  const [panel, setPanel] = useState(() => window.innerWidth > 1100);
+  const [opts, setOpts] = useState({ entities: true, words: true });
+  const [tip, setTip] = useState<TipState | null>(null);
+  const hideTimer = useRef<number>();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(() => window.innerWidth <= 1100);
+  useEffect(() => {
+    const r = () => setNarrow(window.innerWidth <= 1100);
+    window.addEventListener('resize', r);
+    return () => window.removeEventListener('resize', r);
+  }, []);
+
+  useEffect(() => {
+    pageRef.current?.scrollTo({ top: 0 });
+    setTip(null);
+  }, [book, chapter]);
+
+  const prev = () => {
+    if (chapter > 1) goChapter(book, chapter - 1);
+    else {
+      const i = BOOKS.findIndex((x) => x.id === book);
+      if (i > 0) goChapter(BOOKS[i - 1].id, BOOKS[i - 1].chapters);
+    }
+  };
+  const next = () => {
+    if (chapter < b.chapters) goChapter(book, chapter + 1);
+    else {
+      const i = BOOKS.findIndex((x) => x.id === book);
+      if (i < BOOKS.length - 1) goChapter(BOOKS[i + 1].id, 1);
+    }
+  };
+
+  const onTarget = (t: Target, el: HTMLElement, click: boolean) => {
+    window.clearTimeout(hideTimer.current);
+    if (click && t.kind === 'word') {
+      openWord(t.id);
+      return;
+    }
+    setTip({ target: t, rect: el.getBoundingClientRect() });
+  };
+  const scheduleHide = () => {
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => setTip(null), 260);
+  };
+  const openWord = (id: string) => {
+    setWord(id);
+    setTab('word');
+    setPanel(true);
+    setTip(null);
+  };
+  const onVerse = (n: number) => {
+    selectVerse(useStore.getState().selectedVerse === n ? null : n);
+    setTab('commentary');
+    setPanel(true);
+  };
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (e.key === 'ArrowLeft') prev();
+      if (e.key === 'ArrowRight') next();
+      if (e.key === '/' || (e.key === 'k' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); setPicker(true); }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  });
+
+  const trName = (id: string) => TRANSLATIONS.find((t) => t.id === id)?.short ?? id;
+
+  return (
+    <div className={`reader ${panel && !narrow ? '' : 'nopanel'}`}>
+      <div className="reader-main">
+        <div className="toolbar">
+          <button className="ref-btn" onClick={() => setPicker(true)}>
+            {b.name} {chapter} <small>▾</small>
+          </button>
+          <button className="icon-btn" onClick={prev} aria-label="Previous chapter"><IconChevronL /></button>
+          <button className="icon-btn" onClick={next} aria-label="Next chapter"><IconChevronR /></button>
+          <span className="grow" />
+          <select className="select" value={translation} onChange={(e) => setTranslation(e.target.value)} aria-label="Translation">
+            {TRANSLATIONS.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.short} — {t.name}{t.provider && !keys[t.provider] ? ' (free key needed)' : ''}
+              </option>
+            ))}
+          </select>
+          {compareWith ? (
+            <select className="select" value={compareWith} onChange={(e) => setCompare(e.target.value || null)} aria-label="Compare with">
+              <option value="">No comparison</option>
+              {TRANSLATIONS.map((t) => <option key={t.id} value={t.id}>{t.short}</option>)}
+            </select>
+          ) : (
+            <button className="icon-btn" title="Compare translations" onClick={() => setCompare(translation === 'eng_kjv' ? 'BSB' : 'eng_kjv')}><IconColumns /></button>
+          )}
+          <button className="chip" aria-pressed={opts.entities} onClick={() => setOpts((o) => ({ ...o, entities: !o.entities }))}>People & places</button>
+          <button className="chip" aria-pressed={opts.words} onClick={() => setOpts((o) => ({ ...o, words: !o.words }))}>Word studies</button>
+          <button className="icon-btn" title="Study panel" onClick={() => setPanel((p) => !p)}><IconPanel /></button>
+        </div>
+        <div className={`page scroll-y ${compareWith ? 'compare' : ''}`} ref={pageRef} onScroll={() => tip && setTip(null)}>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`${book}-${chapter}`}
+              initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {!compareWith && (
+                <div className="page-inner">
+                  <h1 className="chapter-title">{b.name} {b.chapters > 1 ? chapter : ''}</h1>
+                  <p className="chapter-sub">{b.genre} · {b.author} · {trName(effectiveTranslation(translation, book))}</p>
+                  <ChapterText translation={translation} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} />
+                </div>
+              )}
+              {compareWith && (
+                <>
+                  <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+                    <h1 className="chapter-title">{b.name} {b.chapters > 1 ? chapter : ''}</h1>
+                    <p className="chapter-sub">Comparing translations</p>
+                  </div>
+                  <div className="page-inner">
+                    {[translation, compareWith].map((t) => (
+                      <div key={t}>
+                        <div className="col-head">{TRANSLATIONS.find((x) => x.id === effectiveTranslation(t, book))?.name}</div>
+                        <ChapterText translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} />
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="page-inner" style={{ display: 'block' }}>
+                <div className="chap-nav">
+                  <button className="btn" onClick={prev}><IconChevronL /> Previous</button>
+                  <button className="btn" onClick={next}>Next <IconChevronR /></button>
+                </div>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {panel && (
+          <motion.aside
+            className={`side ${narrow ? 'floating' : ''}`}
+            initial={narrow ? { opacity: 0, y: 30 } : { opacity: 0 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={narrow ? { opacity: 0, y: 30 } : { opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 30 }}
+          >
+            <div className="tabs" role="tablist">
+              {(['commentary', 'word', 'context'] as const).map((t) => (
+                <button key={t} role="tab" className="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+                  {tab === t && <motion.span layoutId="tabpill" className="pill" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+                  {t === 'commentary' ? 'Commentary' : t === 'word' ? 'Word study' : 'Context'}
+                </button>
+              ))}
+              {narrow && <button className="icon-btn" onClick={() => setPanel(false)} aria-label="Close panel"><IconClose /></button>}
+            </div>
+            <div className="side-body scroll-y">
+              {tab === 'commentary' && <CommentaryPanel />}
+              {tab === 'word' && (word ? <WordStudy id={word} compact /> : (
+                <div className="side-empty"><span className="serif">Original languages</span>Click any word with a dotted underline to study the Hebrew or Greek behind it.</div>
+              ))}
+              {tab === 'context' && <ChapterContext />}
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>{tip && <EntityTip key={`${tip.target.kind}${tip.target.id}`} tip={tip} onEnter={() => window.clearTimeout(hideTimer.current)} onLeave={scheduleHide} onWord={openWord} />}</AnimatePresence>
+      <AnimatePresence>{picker && <BookPicker onClose={() => setPicker(false)} />}</AnimatePresence>
+      <Peek view="read" />
+    </div>
+  );
+}

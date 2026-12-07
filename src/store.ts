@@ -1,0 +1,98 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { Ref } from './lib/refs';
+
+export type View = 'read' | 'map' | 'timeline' | 'people' | 'topics' | 'words';
+
+export type Focus =
+  | { kind: 'person'; id: string }
+  | { kind: 'place'; id: string }
+  | { kind: 'event'; id: string }
+  | { kind: 'book'; id: string }
+  | { kind: 'word'; id: string };
+
+interface State {
+  view: View;
+  translation: string;
+  compareWith: string | null;
+  theme: 'system' | 'light' | 'dark';
+  book: string;
+  chapter: number;
+  highlight: { from: number; to: number } | null;
+  selectedVerse: number | null;
+  commentaries: string[];
+  focus: Focus | null; // detail sheet ("peek") contents
+  topic: string | null;
+  /** Personal API keys for licensed translations (stored only on this device). */
+  keys: { esv: string; apiBible: string };
+  setKey: (provider: 'esv' | 'apiBible', value: string) => void;
+  setView: (v: View) => void;
+  setTranslation: (t: string) => void;
+  setCompare: (t: string | null) => void;
+  setTheme: (t: State['theme']) => void;
+  openRef: (r: Ref) => void;
+  goChapter: (book: string, chapter: number) => void;
+  selectVerse: (v: number | null) => void;
+  toggleCommentary: (id: string) => void;
+  peek: (f: Focus | null) => void;
+  /** Open an entity inside a specific view (map/timeline/people). */
+  showIn: (view: View, f: Focus) => void;
+  setTopic: (id: string | null) => void;
+}
+
+export const useStore = create<State>()(
+  persist(
+    (set) => ({
+      view: 'read',
+      translation: 'BSB',
+      compareWith: null,
+      theme: 'system',
+      book: 'JHN',
+      chapter: 1,
+      highlight: null,
+      selectedVerse: null,
+      commentaries: ['matthew-henry', 'adam-clarke', 'scofield', 'catena', 'tyndale'],
+      focus: null,
+      topic: null,
+      keys: { esv: '', apiBible: '' },
+      setKey: (provider, value) => set((s) => ({ keys: { ...s.keys, [provider]: value.trim() } })),
+      setView: (view) => set({ view }),
+      setTranslation: (translation) => set({ translation }),
+      setCompare: (compareWith) => set({ compareWith }),
+      setTheme: (theme) => set({ theme }),
+      openRef: (r) =>
+        set({
+          view: 'read',
+          book: r.book,
+          chapter: r.chapter,
+          highlight: r.verse ? { from: r.verse, to: r.verseEnd ?? r.verse } : null,
+          selectedVerse: r.verse ?? null,
+          focus: null,
+        }),
+      goChapter: (book, chapter) => set({ book, chapter, highlight: null, selectedVerse: null }),
+      selectVerse: (selectedVerse) => set({ selectedVerse }),
+      toggleCommentary: (id) =>
+        set((s) => ({ commentaries: s.commentaries.includes(id) ? s.commentaries.filter((c) => c !== id) : [...s.commentaries, id] })),
+      peek: (focus) => set({ focus }),
+      showIn: (view, focus) => set({ view, focus }),
+      setTopic: (topic) => set({ topic }),
+    }),
+    {
+      name: 'selah-state',
+      partialize: (s) => ({
+        translation: s.translation,
+        compareWith: s.compareWith,
+        theme: s.theme,
+        book: s.book,
+        chapter: s.chapter,
+        commentaries: s.commentaries,
+        view: s.view,
+        keys: s.keys,
+      }),
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<State>;
+        return { ...current, ...p, keys: { ...current.keys, ...(p.keys ?? {}) } };
+      },
+    },
+  ),
+);
