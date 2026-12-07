@@ -26,6 +26,9 @@ interface State {
   /** Reader mode in which any word can be selected to see the Hebrew or Greek behind it. */
   origWords: boolean;
   setOrigWords: (on: boolean) => void;
+  /** Share of the reader the study panel takes on phones and tablets (0.2 to 0.5). */
+  split: number;
+  setSplit: (f: number) => void;
   /** Personal API keys for licensed translations (stored only on this device). */
   keys: { esv: string; apiBible: string };
   setKey: (provider: 'esv' | 'apiBible', value: string) => void;
@@ -59,6 +62,8 @@ export const useStore = create<State>()(
       topic: null,
       origWords: false,
       setOrigWords: (origWords) => set({ origWords }),
+      split: 0.45,
+      setSplit: (f) => set({ split: Math.min(0.5, Math.max(0.2, f)) }),
       keys: { esv: '', apiBible: '' },
       setKey: (provider, value) => set((s) => ({ keys: { ...s.keys, [provider]: value.trim() } })),
       setView: (view) => set({ view }),
@@ -94,6 +99,7 @@ export const useStore = create<State>()(
         view: s.view,
         keys: s.keys,
         origWords: s.origWords,
+        split: s.split,
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;

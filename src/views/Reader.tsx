@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useStore } from '../store';
 import { BOOK_BY_ID, BOOKS, GENRE_COLORS } from '../data/books';
@@ -383,6 +383,54 @@ function ChapterContext() {
 
 /* ------------------------------------------------------------------ */
 
+/**
+ * The bar between the text and the study panel on phones and tablets. Drag it (or use the arrow
+ * keys) to give the panel between a fifth and half of the reader.
+ */
+function SplitHandle({ container, vertical }: { container: RefObject<HTMLDivElement>; vertical: boolean }) {
+  const split = useStore((s) => s.split);
+  const setSplit = useStore((s) => s.setSplit);
+  const [drag, setDrag] = useState(false);
+  const fromPointer = (e: RPointerEvent) => {
+    const r = container.current?.getBoundingClientRect();
+    if (!r) return;
+    setSplit(vertical ? (r.bottom - e.clientY) / r.height : (r.right - e.clientX) / r.width);
+  };
+  return (
+    <div
+      className={`split-handle ${drag ? 'drag' : ''}`}
+      role="separator"
+      aria-orientation={vertical ? 'horizontal' : 'vertical'}
+      aria-label="Resize the study panel"
+      aria-valuemin={20}
+      aria-valuemax={50}
+      aria-valuenow={Math.round(split * 100)}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag(true);
+      }}
+      onPointerMove={(e) => drag && fromPointer(e)}
+      onPointerUp={() => setDrag(false)}
+      onPointerCancel={() => setDrag(false)}
+      onKeyDown={(e) => {
+        const grow = vertical ? 'ArrowUp' : 'ArrowLeft';
+        const shrink = vertical ? 'ArrowDown' : 'ArrowRight';
+        if (e.key === grow || e.key === shrink) {
+          e.preventDefault();
+          e.stopPropagation();
+          setSplit(split + (e.key === grow ? 0.05 : -0.05));
+        }
+      }}
+    >
+      <span className="grip" />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
 export function Reader() {
   const { book, chapter, translation, compareWith, setTranslation, setCompare, goChapter, selectVerse, keys } = useStore();
   const b = BOOK_BY_ID[book];
@@ -397,11 +445,25 @@ export function Reader() {
   const hideTimer = useRef<number>();
   const pageRef = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(() => window.innerWidth <= 1100);
+  const [portrait, setPortrait] = useState(() => window.matchMedia('(orientation: portrait)').matches);
   useEffect(() => {
-    const r = () => setNarrow(window.innerWidth <= 1100);
+    const mq = window.matchMedia('(orientation: portrait)');
+    const r = () => {
+      setNarrow(window.innerWidth <= 1100);
+      setPortrait(mq.matches);
+    };
     window.addEventListener('resize', r);
-    return () => window.removeEventListener('resize', r);
+    mq.addEventListener('change', r);
+    return () => {
+      window.removeEventListener('resize', r);
+      mq.removeEventListener('change', r);
+    };
   }, []);
+  const split = useStore((s) => s.split);
+  const readerRef = useRef<HTMLDivElement>(null);
+  // On phones and tablets the panel shares the screen with the text: below it when the screen is
+  // upright, beside it when it is sideways.
+  const splitMode = narrow && panel;
 
   useEffect(() => {
     pageRef.current?.scrollTo({ top: 0 });
@@ -457,7 +519,11 @@ export function Reader() {
   const trName = (id: string) => TRANSLATIONS.find((t) => t.id === id)?.short ?? id;
 
   return (
-    <div className={`reader ${panel && !narrow ? '' : 'nopanel'}`}>
+    <div
+      ref={readerRef}
+      className={`reader ${panel && !narrow ? '' : 'nopanel'} ${splitMode ? `split ${portrait ? 'stack' : 'beside'}` : ''}`}
+      style={splitMode ? ({ '--split': `${split * 100}%` } as CSSProperties) : undefined}
+    >
       <div className="reader-main">
         <div className="toolbar">
           <button className="ref-btn" onClick={() => setPicker(true)}>
@@ -541,14 +607,15 @@ export function Reader() {
         </div>
       </div>
 
+      {splitMode && <SplitHandle container={readerRef} vertical={portrait} />}
       <AnimatePresence>
         {panel && (
           <motion.aside
-            className={`side ${narrow ? 'floating' : ''}`}
-            initial={narrow ? { opacity: 0, y: 30 } : { opacity: 0 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={narrow ? { opacity: 0, y: 30 } : { opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 30 }}
+            className="side"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
           >
             <div className="tabs" role="tablist">
               {(['commentary', 'word', 'context'] as const).map((t) => (
