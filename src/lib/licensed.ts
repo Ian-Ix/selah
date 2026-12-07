@@ -109,10 +109,12 @@ const ESV_BASE: string = import.meta.env.VITE_ESV_BASE ?? (import.meta.env.DEV ?
  * Crossway's API v3 guidelines, and how this file keeps to them:
  * - Copyright: the Reader shows the full notice under ESV text; excerpts end with "(ESV)".
  * - At most 500 verses or half a book per query, per page and held locally: every query is one
- *   chapter or less, and the six chapters longer than half their book (OVER_HALF) are requested and
- *   shown only up to half the book, with a link to the rest on esv.org.
+ *   chapter or less, and Haggai 2, the only chapter of a longer book that is over half of it
+ *   (OVER_HALF), is requested and shown only up to half the book, with a link to the rest on
+ *   esv.org. Single-chapter books are shown whole, as the guidelines' exception for them allows.
  * - Never more than 500 verses or half a book stored: ESV text lives only in memory (never Cache
- *   Storage or localStorage), and that memory is trimmed (oldest first) to stay under both limits.
+ *   Storage or localStorage), and that memory is trimmed (oldest first) to stay under both limits;
+ *   the chapter just loaded is always kept, so a single-chapter book is held only while it is read.
  * - 5,000 queries a day, 1,000 an hour, 60 a minute: esvSlot() keeps under all three.
  */
 

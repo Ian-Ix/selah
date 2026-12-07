@@ -12,14 +12,13 @@ export const BOOK_VERSES: Record<string, number> = {
   '2PE': 61, '1JN': 105, '2JN': 13, '3JN': 14, JUD: 25, REV: 404,
 };
 
-/** The only chapters longer than half their book (checked for all 66 books): their verse counts. */
+/**
+ * Chapters longer than half their book (checked for all 66 books), with their verse counts. The
+ * single-chapter books (Obadiah, Philemon, 2 and 3 John, Jude) are also longer than half their
+ * book, but Crossway's guidelines except them, so they are shown whole and are not listed here.
+ */
 export const OVER_HALF: Record<string, number> = {
-  'OBA 1': 21,
   'HAG 2': 23,
-  'PHM 1': 25,
-  '2JN 1': 13,
-  '3JN 1': 15, // 15 in the ESV
-  'JUD 1': 25,
 };
 
 /** Most verses of a book that may be shown or held at once: half the book, and never over 500. */
