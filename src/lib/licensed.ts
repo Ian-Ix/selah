@@ -4,6 +4,7 @@
 // Licensed text is kept in memory only (never written to Cache Storage) to stay within the publishers' terms.
 
 import { BOOK_BY_ID } from '../data/books';
+import { OVER_HALF, halfBook } from '../data/verseCounts';
 import { useStore } from '../store';
 import type { Chapter, Verse } from './api';
 
@@ -104,13 +105,108 @@ const hasClass = (el: Element, ...names: string[]) => names.some((n) => el.class
 const ESV_NAME: Record<string, string> = { SNG: 'Song of Solomon' };
 const ESV_BASE: string = import.meta.env.VITE_ESV_BASE ?? (import.meta.env.DEV ? '/esv-api' : 'https://api.esv.org');
 
+/*
+ * Crossway's API v3 guidelines, and how this file keeps to them:
+ * - Copyright: the Reader shows the full notice under ESV text; excerpts end with "(ESV)".
+ * - At most 500 verses or half a book per query, per page and held locally: every query is one
+ *   chapter or less, and the six chapters longer than half their book (OVER_HALF) are requested and
+ *   shown only up to half the book, with a link to the rest on esv.org.
+ * - Never more than 500 verses or half a book stored: ESV text lives only in memory (never Cache
+ *   Storage or localStorage), and that memory is trimmed (oldest first) to stay under both limits.
+ * - 5,000 queries a day, 1,000 an hour, 60 a minute: esvSlot() keeps under all three.
+ */
+
+/** In-memory ESV text, oldest first, trimmed to Crossway's storage limits after every load. */
+const esvMem = new Map<string, { p: Promise<Chapter>; book: string; verses: number }>();
+
+function esvRemember(key: string, book: string, load: () => Promise<Chapter>) {
+  const hit = esvMem.get(key);
+  if (hit) {
+    esvMem.delete(key); // most recently used goes last
+    esvMem.set(key, hit);
+    return hit.p;
+  }
+  const entry = { p: load(), book, verses: 0 };
+  esvMem.set(key, entry);
+  entry.p.then(
+    (c) => {
+      entry.verses = c.verses.length;
+      trimEsv(key);
+    },
+    () => esvMem.delete(key),
+  );
+  return entry.p;
+}
+
+function trimEsv(keep: string) {
+  const held = () => [...esvMem.values()].reduce((n, e) => n + e.verses, 0);
+  const inBook = (b: string) => [...esvMem.values()].filter((e) => e.book === b).reduce((n, e) => n + e.verses, 0);
+  for (const [k, e] of esvMem) {
+    if (k === keep) continue;
+    if (held() <= 500 && inBook(e.book) <= halfBook(e.book)) continue;
+    esvMem.delete(k);
+  }
+}
+
+/** Lengths of the API's rate windows, and how many queries this app allows itself in each. */
+const WINDOWS: [number, number][] = [
+  [60_000, 50],
+  [3_600_000, 900],
+  [86_400_000, 4_500],
+];
+const LOG_KEY = 'selah.esvQueries'; // timestamps only, never text
+
+class EsvLimitError extends Error {}
+
+/** Waits for room under the per-minute limit; refuses outright when the hour's or day's is used up. */
+async function esvSlot(): Promise<void> {
+  for (;;) {
+    const now = Date.now();
+    let log: number[] = [];
+    try {
+      log = (JSON.parse(localStorage.getItem(LOG_KEY) ?? '[]') as number[]).filter((t) => now - t < 86_400_000);
+    } catch {
+      /* unreadable: start afresh */
+    }
+    const full = WINDOWS.find(([ms, max]) => log.filter((t) => now - t < ms).length >= max);
+    if (!full) {
+      log.push(now);
+      localStorage.setItem(LOG_KEY, JSON.stringify(log));
+      return;
+    }
+    const [ms] = full;
+    if (ms > 60_000)
+      throw new EsvLimitError(
+        `This app has used its ${ms === 3_600_000 ? 'hourly' : 'daily'} allowance of ESV requests, which keeps it within Crossway’s limits. Try again later, or read in another translation meanwhile.`,
+      );
+    // Wait until the oldest query in the last minute leaves the window.
+    const oldest = Math.min(...log.filter((t) => now - t < ms));
+    await new Promise((r) => setTimeout(r, oldest + ms - now + 50));
+  }
+}
+
 export function getEsvChapter(book: string, chapter: number): Promise<Chapter> {
+  return getEsv(book, chapter);
+}
+
+/** Only the verses an excerpt needs, so quoting a verse does not load and hold its whole chapter. */
+export function getEsvVerses(book: string, chapter: number, from: number, to: number): Promise<Chapter> {
+  return getEsv(book, chapter, [from, to]);
+}
+
+function getEsv(book: string, chapter: number, range?: [number, number]): Promise<Chapter> {
   const key = useStore.getState().keys.esv.trim();
   if (!key) return Promise.reject(new KeyError('esv', 'missing'));
-  return remember(`ESV/${key}/${book}/${chapter}`, async () => {
+  // A chapter longer than half its book is cut to half the book.
+  const len = OVER_HALF[`${book} ${chapter}`];
+  const cap = len ? halfBook(book) : null;
+  let span = range;
+  if (cap !== null) span = range ? [Math.min(range[0], cap), Math.min(range[1], cap)] : [1, cap];
+  return esvRemember(`ESV/${key}/${book}/${chapter}${span ? `/${span[0]}-${span[1]}` : ''}`, book, async () => {
     const name = ESV_NAME[book] ?? BOOK_BY_ID[book]?.name ?? book;
+    await esvSlot();
     const params = new URLSearchParams({
-      q: `${name} ${chapter}`,
+      q: span ? `${name} ${chapter}:${span[0]}${span[1] > span[0] ? `-${span[1]}` : ''}` : `${name} ${chapter}`,
       'include-passage-references': 'false',
       'include-footnotes': 'false',
       'include-headings': 'true',
@@ -132,10 +228,15 @@ export function getEsvChapter(book: string, chapter: number): Promise<Chapter> {
       throw new KeyError('esv', 'rejected', 'The ESV API didn’t accept the request. Check the key, then try again.');
     }
     if (res.status === 401 || res.status === 403) throw new KeyError('esv', 'rejected', `The ESV API didn’t accept that key (${res.status}).`);
+    if (res.status === 429) throw new Error('The ESV API is limiting requests for now. Try again in a little while.');
     if (!res.ok) throw new Error(`ESV API error ${res.status}`);
     const json: { passages: string[] } = await res.json();
     const verses = parseEsvHtml(json.passages.join('\n'), chapter);
-    return { translation: 'ESV', book, chapter, verses, footnotes: {}, copyright: ESV_COPYRIGHT, copyrightUrl: 'https://www.esv.org' };
+    const rest =
+      cap !== null && !range
+        ? { shown: cap, total: len, url: `https://www.esv.org/${encodeURIComponent(`${name} ${chapter}`).replace(/%20/g, '+')}/` }
+        : undefined;
+    return { translation: 'ESV', book, chapter, verses, footnotes: {}, copyright: ESV_COPYRIGHT, copyrightUrl: 'https://www.esv.org', partial: rest };
   });
 }
 

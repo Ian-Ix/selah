@@ -124,6 +124,12 @@ function ChapterText({
           </span>
         );
       })}
+      {data.partial && (
+        <p className="partial-note">
+          Crossway’s terms allow up to half of a book of the {meta?.short ?? tr} on a page, so this shows verses 1–{data.partial.shown} of {data.partial.total}.{' '}
+          <a href={data.partial.url} target="_blank" rel="noreferrer">Read the whole chapter at esv.org</a>, or switch translation.
+        </p>
+      )}
       {data.copyright && (
         <p className="copyright-note">
           {data.copyrightUrl ? <a href={data.copyrightUrl} target="_blank" rel="noreferrer">{data.copyright}</a> : data.copyright}

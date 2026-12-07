@@ -2,7 +2,7 @@
 // cache plus a persistent Cache Storage layer so chapters already read work offline.
 
 import { TRANSLATIONS } from '../data/sources';
-import { getApiBibleChapter, getEsvChapter, trackFums } from './licensed';
+import { getApiBibleChapter, getEsvChapter, getEsvVerses, trackFums } from './licensed';
 
 const BASE = 'https://bible.helloao.org/api';
 
@@ -25,6 +25,8 @@ export interface Chapter {
   copyright?: string;
   copyrightUrl?: string;
   fumsToken?: string;
+  /** Set when a licence lets only part of the chapter be shown: how much, and where to read the rest. */
+  partial?: { shown: number; total: number; url: string };
 }
 
 export interface CommentaryChapter {
@@ -119,7 +121,9 @@ export async function getCommentary(id: string, book: string, chapter: number): 
 
 /** Returns the verses of a ref range, from the chapter in the given translation. */
 export async function getPassage(translation: string, book: string, chapter: number, from?: number, to?: number): Promise<Verse[]> {
-  const ch = await getChapter(translation, book, chapter);
+  // The ESV is asked for just the verses wanted (its terms limit how much text is held).
+  const esv = TRANSLATIONS.find((x) => x.id === translation)?.provider === 'esv' && from !== undefined;
+  const ch = esv ? await getEsvVerses(book, chapter, from!, to ?? from!) : await getChapter(translation, book, chapter);
   trackFums(ch.fumsToken);
   if (from === undefined) return ch.verses;
   return ch.verses.filter((v) => v.number >= from && v.number <= (to ?? from));

@@ -12,6 +12,8 @@ export function Excerpt({ refStr, note, max = 4 }: { refStr: string; note?: stri
   const keys = useStore((s) => s.keys);
   const openRef = useStore((s) => s.openRef);
   const [verses, setVerses] = useState<Verse[] | null>(null);
+  // Which translation actually supplied the text (a failed licensed one falls back to the BSB).
+  const [served, setServed] = useState<string | null>(null);
   const [err, setErr] = useState(false);
   const ref = parseRef(refStr);
 
@@ -28,8 +30,13 @@ export function Excerpt({ refStr, note, max = 4 }: { refStr: string; note?: stri
     const from = ref.verse ?? 1;
     const to = ref.verseEnd ?? (ref.verse ? ref.verse : 3);
     getPassage(tr, ref.book, ref.chapter, from, to)
-      .catch((e) => (tr !== 'BSB' ? getPassage('BSB', ref.book, ref.chapter, from, to) : Promise.reject(e)))
-      .then((v) => live && setVerses(v))
+      .then((v) => ({ v, by: tr }))
+      .catch((e) => (tr !== 'BSB' ? getPassage('BSB', ref.book, ref.chapter, from, to).then((v) => ({ v, by: 'BSB' })) : Promise.reject(e)))
+      .then(({ v, by }) => {
+        if (!live) return;
+        setVerses(v);
+        setServed(by);
+      })
       .catch(() => live && setErr(true));
     return () => {
       live = false;
@@ -57,7 +64,7 @@ export function Excerpt({ refStr, note, max = 4 }: { refStr: string; note?: stri
         {verses && verses.length > max && <span className="muted">…</span>}
       </div>
       <div className="excerpt-foot">
-        <span className="excerpt-ref">{formatRef(ref)}{t?.provider && tr === translation ? ` (${t.short})` : ''}</span>
+        <span className="excerpt-ref">{formatRef(ref)}{t?.provider && served === translation ? ` (${t.short})` : ''}</span>
         <button className="link-btn" onClick={() => openRef(ref)}>
           Read in context <IconArrow />
         </button>
