@@ -7,8 +7,8 @@ import { BOOK_BY_ID, GENRE_COLORS, formatRange, formatYear } from '../data/books
 import { ERA_BY_ID } from '../data/eras';
 import { LEX_BY_ID } from '../data/lexicon';
 import { eventsAtPlace, eventsWithPerson, peopleAtPlace, personTime, placeName, relationsOf } from '../lib/entities';
-import { formatRef } from '../lib/refs';
 import { Excerpt } from './Excerpt';
+import { VerseRef } from './VerseRef';
 import { WordStudy } from './WordStudy';
 import { IconClose, IconMap, IconPeople, IconRead, IconTimeline } from './Icons';
 
@@ -63,15 +63,23 @@ function PersonBody({ id, view }: { id: string; view: string }) {
           <div className="sec">Relationships</div>
           <div className="rel-list">
             {rels.map((r, i) => (
-              <button key={i} className="rel" onClick={() => peek({ kind: 'person', id: r.otherId })}>
+              // Only the other person's name opens them; the citation opens the passage.
+              <div key={i} className="rel static">
                 <span className="dot" style={{ background: r.color }} />
-                {r.dir === 'out' ? (
-                  <span><em>{r.label}</em> {PERSON_BY_ID[r.otherId]?.name}</span>
-                ) : (
-                  <span>{PERSON_BY_ID[r.otherId]?.name} <em>{r.label} {p.name.split(' ')[0]}</em></span>
-                )}
-                {r.ref && <span className="ref">{formatRef(r.ref)}</span>}
-              </button>
+                {(() => {
+                  const other = (
+                    <button className="rel-name" onClick={() => peek({ kind: 'person', id: r.otherId })}>
+                      {PERSON_BY_ID[r.otherId]?.name}
+                    </button>
+                  );
+                  return r.dir === 'out' ? (
+                    <span><em>{r.label}</em> {other}</span>
+                  ) : (
+                    <span>{other} <em>{r.label} {p.name.split(' ')[0]}</em></span>
+                  );
+                })()}
+                {r.ref && <VerseRef refStr={r.ref} />}
+              </div>
             ))}
           </div>
         </>

@@ -92,7 +92,7 @@ export function App() {
           {NAV.map(({ id, label, Icon }) => (
             <button
               key={id}
-              className="nav-btn"
+              className={`nav-btn nav-${id}`}
               aria-current={view === id ? 'page' : undefined}
               onClick={() => {
                 if (view !== id) peek(null);
@@ -100,13 +100,20 @@ export function App() {
               }}
             >
               {view === id && <motion.span layoutId="navpill" className="pill" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
-              <Icon />
+              {id === 'read' ? (
+                // On phones Read is the centre of the bottom bar, raised in a bulge above the rest.
+                <span className="orb"><Icon /></span>
+              ) : (
+                <Icon />
+              )}
               {label}
             </button>
           ))}
           <div className="spacer" />
+          <span className="bump" aria-hidden />
           <button className="icon-btn theme-btn" title="Toggle light / dark" onClick={() => setTheme(resolved === 'dark' ? 'light' : 'dark')}>
             {resolved === 'dark' ? <IconSun /> : <IconMoon />}
+            <span className="theme-label">{resolved === 'dark' ? 'Light' : 'Dark'}</span>
           </button>
         </nav>
         <main className="main">

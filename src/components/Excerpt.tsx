@@ -7,7 +7,7 @@ import { BOOK_BY_ID } from '../data/books';
 import { IconArrow } from './Icons';
 
 /** Loads and shows a passage in the current translation, with a "Read in context" jump. */
-export function Excerpt({ refStr, note, max = 4 }: { refStr: string; note?: string; max?: number }) {
+export function Excerpt({ refStr, note, max = 4, jumpLabel = 'Read in context', onJump }: { refStr: string; note?: string; max?: number; jumpLabel?: string; onJump?: () => void }) {
   const translation = useStore((s) => s.translation);
   const keys = useStore((s) => s.keys);
   const openRef = useStore((s) => s.openRef);
@@ -65,8 +65,8 @@ export function Excerpt({ refStr, note, max = 4 }: { refStr: string; note?: stri
       </div>
       <div className="excerpt-foot">
         <span className="excerpt-ref">{formatRef(ref)}{t?.provider && served === translation ? ` (${t.short})` : ''}</span>
-        <button className="link-btn" onClick={() => openRef(ref)}>
-          Read in context <IconArrow />
+        <button className="link-btn" onClick={() => { onJump?.(); openRef(ref); }}>
+          {jumpLabel} <IconArrow />
         </button>
       </div>
     </div>
