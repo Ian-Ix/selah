@@ -23,6 +23,9 @@ interface State {
   commentaries: string[];
   focus: Focus | null; // detail sheet ("peek") contents
   topic: string | null;
+  /** Reader mode in which any word can be selected to see the Hebrew or Greek behind it. */
+  origWords: boolean;
+  setOrigWords: (on: boolean) => void;
   /** Personal API keys for licensed translations (stored only on this device). */
   keys: { esv: string; apiBible: string };
   setKey: (provider: 'esv' | 'apiBible', value: string) => void;
@@ -54,6 +57,8 @@ export const useStore = create<State>()(
       commentaries: ['matthew-henry', 'adam-clarke', 'scofield', 'catena', 'tyndale'],
       focus: null,
       topic: null,
+      origWords: false,
+      setOrigWords: (origWords) => set({ origWords }),
       keys: { esv: '', apiBible: '' },
       setKey: (provider, value) => set((s) => ({ keys: { ...s.keys, [provider]: value.trim() } })),
       setView: (view) => set({ view }),
@@ -88,6 +93,7 @@ export const useStore = create<State>()(
         commentaries: s.commentaries,
         view: s.view,
         keys: s.keys,
+        origWords: s.origWords,
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;

@@ -21,7 +21,7 @@ npm run build      # production bundle in dist/
 | **ESV & NIV** | Read through the publishers' own APIs with your free personal key (entered once in the reader, saved only on the device). ESV: [api.esv.org](https://api.esv.org) (non-commercial). NIV: [API.Bible](https://api.bible) Starter plan (non-commercial; add the NIV to your app). Licensed text stays in memory only, copyright notices are shown under each chapter, and NIV views are reported via API.Bible's required FUMS script. |
 | **Hover tooltips** | People and places in the text are underlined; hover/tap shows time, place, significance, with jumps to Map / Timeline / Network. Ambiguous names (John, Mary, Joseph, Herod, Saul, James…) are linked only in chapters where the identity is clear. |
 | **Commentary** | 13 voices tagged by perspective — Reformed (Henry, Calvin, Gill), Wesleyan-Arminian (Clarke), Lutheran (Luther, Keil & Delitzsch), Dispensational (Scofield), Patristic (Aquinas' *Catena Aurea*), Restorationist (Johnson), Evangelical (JFB, Barnes, Tyndale Open Study Notes), Jewish background (Lightfoot). Verse-by-verse; tap a verse number. |
-| **Word studies** | 34 key Hebrew/Greek words with lemma, transliteration, Strong's, semantic range, and the same word used in other contexts (live excerpts). Dotted-underlined words in the reader open them. |
+| **Word studies** | Every Hebrew, Aramaic and Greek word in the Bible. Turn on **Original words** in the reader and click any word: the panel shows the verse word by word (original, transliteration, BSB English, Strong's) and the word's entry: Strong's definition and KJV renderings, Brown-Driver-Briggs (Hebrew) or Abbott-Smith (Greek), how often and how the BSB renders it, this verse's parsing, and a concordance of every verse with the word lit. BSB text is matched word for word; other translations are matched through the BSB and Strong's KJV renderings. The Words view searches all ~14,000 entries; 34 key words add curated notes and contexts. |
 | **3D Atlas** | Real elevation and coastlines in three nested tiers (world → biblical lands → Israel); the finer two are cut into tiles that sharpen as you zoom in (down to ~140 m per pixel over Israel), fading into haze at the edges; panning is kept to the region of interest. ~55 places with large tap targets and clickable names (names hide only where they would overlap), animated journeys, live compass (tap to turn north up), era filter, fly-to, detail sheet → "Read in context". **Borders:** political maps for 11 periods (2000 BC → AD 60) drawn as crisp vector lines that follow coastlines, on a timeline you can scrub (maps blend as you drag); choosing an era jumps to its map; tap a realm's name for its biblical connection. A checkbox adds the **tribal allotments of Israel** (Joshua 13–19) over any period. |
 | **Timeline** | Scroll to move through time, zoom with the + / − buttons (or pinch), drag to pan; three panels: events, *what each book describes*, *when each book was written* — with traditional vs. critical dating toggle and a connector showing the gap between events and authorship. |
 | **People** | ~118 people and ~175 sourced relationships (family, conflict, calling/succession, alliances, and *pointing to Christ*: prophets who foretold him and figures who foreshadowed him), laid out through time or in rings around Jesus; hover a person for their relationships in plain sentences; drag, zoom, search, filter; every relation cites its verse. |
@@ -36,7 +36,7 @@ src/
   lib/         api.ts (Bible API + cache) · annotate.ts (entity/word linking) · refs.ts · terrain.ts · borders.ts · entities.ts
   components/  Peek (detail sheet), EntityTip, Excerpt, WordStudy, Icons
   views/       Reader, MapView + map/ (three.js), TimelineView (d3-zoom), PeopleView (d3-force), TopicsView, WordsView
-scripts/       bake-terrain.mjs (elevation + colour tiers → public/terrain) · borders-src.mjs + bake-borders.mjs (political maps → public/borders)
+scripts/       bake-words.mjs (interlinear + lexicons → public/words) · bake-terrain.mjs (elevation + colour tiers → public/terrain) · borders-src.mjs + bake-borders.mjs (political maps → public/borders)
   store.ts     zustand: navigation, focus, settings (persisted)
 ```
 
@@ -55,8 +55,6 @@ serves public-domain and openly licensed texts with CORS enabled.
 
 ## Roadmap to a production app
 
-- **Full original-language layer:** replace the trigger-word heuristic with word-level alignment from
-  STEPBible TAHOT/TAGNT (CC BY 4.0) so every word links to its lemma, morphology and full concordance.
 - **Complete entity data:** import Theographic Bible Metadata (people, places, events, ~3,000 people,
   CC BY-SA) and OpenBible.info geocoding to cover every named person and place.
 - **AI topical research:** a small server endpoint that gathers texts (Nave's/Torrey's topical indexes
@@ -72,6 +70,19 @@ serves public-domain and openly licensed texts with CORS enabled.
 ## Map data
 
 Terrain is baked offline by `node --max-old-space-size=7000 scripts/bake-terrain.mjs` (writes `public/terrain`, including tiled levels of detail in `public/terrain/tiles`, and coastline masks in `.cache/bake/masks` that the border bake uses) from Mapzen Terrain Tiles on AWS (SRTM, GMTED2010, ETOPO1) and Natural Earth lakes and rivers; the colouring (desert, steppe, irrigated land) is a model, not imagery. Borders are hand-drawn in `scripts/borders-src.mjs` at atlas scale and baked by `node scripts/bake-borders.mjs` (run it after the terrain bake; it uses [polygon-clipping](https://github.com/mfogel/polygon-clipping) to work out each realm's visible outline and keeps only the edges on land); they are approximate, and many frontiers were fluid or disputed. If the browser has no graphics acceleration, the map notices, draws in reduced detail and says how to turn it on.
+
+## Word data
+
+`node scripts/bake-words.mjs` builds `public/words` (per-chapter interlinear, lexicon and concordance files, and a search index) from files downloaded into `.cache/words`:
+
+| File | Source | Licence |
+|---|---|---|
+| `bsb_tables.tsv` | [Berean Standard Bible interlinear tables](https://bereanbible.com/bsb_tables.tsv): every word with Strong's number, transliteration, parsing and BSB English | Public domain |
+| `HebrewStrong.xml`, `bdb.xml`, `lexindex.xml` | [Open Scriptures Hebrew Lexicon](https://github.com/openscriptures/HebrewLexicon): Strong's Hebrew dictionary and Brown-Driver-Briggs | CC BY 4.0 (texts public domain) |
+| `strongs-grk.js` | [Open Scriptures Strong's](https://github.com/openscriptures/strongs) Greek dictionary | CC BY-SA |
+| `tbesh.txt`, `tbesg.txt` | [STEPBible.org / Tyndale House brief lexicons](https://github.com/STEPBible/STEPBible-Data): glosses, and Abbott-Smith for Greek | CC BY 4.0 |
+
+The Hebrew definitions in TBESH come from Online Bible's abridged BDB, which needs its own permission, so only its glosses are used. Hebrew is shown without cantillation marks. The derived Greek lexicon files in `public/words/lex/G*.json` carry Strong's text from a CC BY-SA source and are shared under the same licence.
 
 ## Accuracy notes
 

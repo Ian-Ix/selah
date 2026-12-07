@@ -1,7 +1,6 @@
 import { motion } from 'framer-motion';
 import { PERSON_BY_ID } from '../data/people';
 import { PLACE_BY_ID } from '../data/places';
-import { LEX_BY_ID } from '../data/lexicon';
 import { ERA_BY_ID } from '../data/eras';
 import { eventsAtPlace, personTime, placeName, relationsOf } from '../lib/entities';
 import type { Target } from '../lib/annotate';
@@ -13,7 +12,7 @@ export interface TipState {
   rect: DOMRect;
 }
 
-export function EntityTip({ tip, onEnter, onLeave, onWord }: { tip: TipState; onEnter: () => void; onLeave: () => void; onWord: (id: string) => void }) {
+export function EntityTip({ tip, onEnter, onLeave }: { tip: TipState; onEnter: () => void; onLeave: () => void }) {
   const showIn = useStore((s) => s.showIn);
   const peek = useStore((s) => s.peek);
   const { target, rect } = tip;
@@ -45,7 +44,7 @@ export function EntityTip({ tip, onEnter, onLeave, onWord }: { tip: TipState; on
         </div>
       </>
     );
-  } else if (target.kind === 'place') {
+  } else {
     const pl = PLACE_BY_ID[target.id];
     const evs = eventsAtPlace(pl.id);
     body = (
@@ -61,22 +60,6 @@ export function EntityTip({ tip, onEnter, onLeave, onWord }: { tip: TipState; on
         <div className="tip-actions">
           <button className="btn primary" onClick={() => showIn('map', { kind: 'place', id: pl.id })}><IconMap />Show on map</button>
           <button className="btn" onClick={() => peek({ kind: 'place', id: pl.id })}>Details</button>
-        </div>
-      </>
-    );
-  } else {
-    const l = LEX_BY_ID[target.id];
-    body = (
-      <>
-        <div className="tip-kind"><span className="dot" style={{ background: 'var(--word)' }} />Probable underlying {l.lang} word</div>
-        <h4>
-          <span lang={l.lang === 'Greek' ? 'grc' : 'he'}>{l.lemma}</span>{' '}
-          <span className="translit" style={{ fontSize: 18 }}>{l.translit}</span>
-        </h4>
-        <dl className="tip-meta"><dt>Strong’s</dt><dd>{l.id}</dd><dt>Gloss</dt><dd>{l.gloss}</dd></dl>
-        <p>{l.definition}</p>
-        <div className="tip-actions">
-          <button className="btn primary" onClick={() => onWord(l.id)}>Open word study</button>
         </div>
       </>
     );

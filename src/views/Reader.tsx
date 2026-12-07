@@ -12,7 +12,8 @@ import { PLACE_BY_ID } from '../data/places';
 import { ERA_BY_ID } from '../data/eras';
 import { formatYear } from '../data/books';
 import { EntityTip, type TipState } from '../components/EntityTip';
-import { WordStudy } from '../components/WordStudy';
+import { WordPanel, type WordSel } from '../components/WordPanel';
+import { alignBsb, getChapterWords, splitWords, type Tok } from '../lib/words';
 import { Peek } from '../components/Peek';
 import { KeyCard } from '../components/KeyCard';
 import { KeyError, trackFums } from '../lib/licensed';
@@ -36,6 +37,21 @@ function useChapter(translation: string, book: string, chapter: number) {
   return { data: data && data.book === book && data.chapter === chapter && data.translation === translation ? data : null, error };
 }
 
+/** The chapter's original-language words, loaded only while "Original words" is on. */
+function useChapterWords(book: string, chapter: number, on: boolean) {
+  const [data, setData] = useState<{ key: string; words: Record<string, Tok[]> } | null>(null);
+  const key = `${book} ${chapter}`;
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    getChapterWords(book, chapter).then((words) => live && setData({ key, words })).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [key, on]);
+  return on && data?.key === key ? data.words : null;
+}
+
 function effectiveTranslation(id: string, book: string) {
   const t = TRANSLATIONS.find((x) => x.id === id);
   const nt = BOOK_BY_ID[book]?.testament === 'NT';
@@ -46,13 +62,16 @@ function effectiveTranslation(id: string, book: string) {
 /* ------------------------------------------------------------------ */
 
 function ChapterText({
-  translation, book, chapter, onTarget, onLeave, onVerse, opts,
+  translation, book, chapter, onTarget, onLeave, onVerse, opts, wordMode, wordSel, onWord,
 }: {
   translation: string; book: string; chapter: number;
   onTarget: (t: Target, el: HTMLElement, click: boolean) => void;
   onLeave: () => void;
   onVerse: (n: number) => void;
-  opts: { words: boolean; entities: boolean };
+  opts: { entities: boolean };
+  wordMode: boolean;
+  wordSel: WordSel | null;
+  onWord: (s: WordSel) => void;
 }) {
   const tr = effectiveTranslation(translation, book);
   const { data, error } = useChapter(tr, book, chapter);
@@ -69,6 +88,7 @@ function ChapterText({
     if (data?.fumsToken) trackFums(data.fumsToken);
   }, [data]);
 
+  const words = useChapterWords(book, chapter, wordMode && tr === 'BSB');
   const [editKey, setEditKey] = useState(false);
   const meta = TRANSLATIONS.find((x) => x.id === tr);
 
@@ -95,18 +115,19 @@ function ChapterText({
   return (
     <div className="text">
       {data.verses.map((v) => {
-        const segs = annotate(v.text, book, chapter, opts);
+        const segs = wordMode ? [] : annotate(v.text, book, chapter, opts);
         const hl = highlight && v.number >= highlight.from && v.number <= highlight.to;
         return (
           <span key={v.number}>
             {v.heading && <h3>{v.heading}</h3>}
             <span id={`v-${tr}-${v.number}`} className={`verse ${v.poetry ? 'poetry' : ''} ${hl ? 'hl' : ''} ${selected === v.number ? 'sel' : ''} ${v.jesus ? 'jesus' : ''}`}>
               <button className="vnum" onClick={() => onVerse(v.number)} aria-label={`Verse ${v.number}: commentary`}>{v.number}</button>
+              {wordMode && <VerseWords text={v.text} verse={v.number} book={book} chapter={chapter} translation={tr} toks={words?.[v.number]} sel={wordSel} onWord={onWord} />}
               {segs.map((s, i) =>
                 s.target ? (
                   <span
                     key={i}
-                    className={s.target.kind === 'word' ? 'wrd' : `ent ${s.target.kind}`}
+                    className={`ent ${s.target.kind}`}
                     onMouseEnter={(e) => onTarget(s.target!, e.currentTarget, false)}
                     onMouseLeave={onLeave}
                     onClick={(e) => onTarget(s.target!, e.currentTarget, true)}
@@ -137,6 +158,36 @@ function ChapterText({
         </p>
       )}
     </div>
+  );
+}
+
+/** A verse with every word selectable. For the BSB, the words that render the chosen Hebrew or
+ *  Greek word are lit together (e.g. all of "was the father of"). */
+function VerseWords({ text, verse, book, chapter, translation, toks, sel, onWord }: {
+  text: string; verse: number; book: string; chapter: number; translation: string;
+  toks?: Tok[]; sel: WordSel | null; onWord: (s: WordSel) => void;
+}) {
+  const pieces = useMemo(() => splitWords(text), [text]);
+  const align = useMemo(() => (toks ? alignBsb(text, toks) : null), [text, toks]);
+  const count = pieces.filter((p) => p.word !== undefined).length;
+  const here = sel && sel.book === book && sel.chapter === chapter && sel.verse === verse && sel.translation === translation ? sel : null;
+  const lit = here && align?.[here.index];
+  return (
+    <>
+      {pieces.map((p, i) =>
+        p.word === undefined ? (
+          <span key={i}>{p.text}</span>
+        ) : (
+          <span
+            key={i}
+            className={`w ${here?.index === p.word || (lit && align?.[p.word] === lit) ? 'on' : ''}`}
+            onClick={() => onWord({ book, chapter, verse, translation, text, word: p.text, index: p.word!, count })}
+          >
+            {p.text}
+          </span>
+        ),
+      )}
+    </>
   );
 }
 
@@ -294,7 +345,7 @@ function ChapterContext() {
     const people = new Set<string>();
     const places = new Set<string>();
     for (const v of data?.verses ?? []) {
-      for (const s of annotate(v.text, book, chapter, { words: false, entities: true })) {
+      for (const s of annotate(v.text, book, chapter, { entities: true })) {
         if (s.target?.kind === 'person') people.add(s.target.id);
         if (s.target?.kind === 'place') places.add(s.target.id);
       }
@@ -337,9 +388,11 @@ export function Reader() {
   const b = BOOK_BY_ID[book];
   const [picker, setPicker] = useState(false);
   const [tab, setTab] = useState<'commentary' | 'word' | 'context'>('commentary');
-  const [word, setWord] = useState<string | null>(null);
+  const [wordSel, setWordSel] = useState<WordSel | null>(null);
+  const wordMode = useStore((s) => s.origWords);
+  const setWordMode = useStore((s) => s.setOrigWords);
   const [panel, setPanel] = useState(() => window.innerWidth > 1100);
-  const [opts, setOpts] = useState({ entities: true, words: true });
+  const [opts, setOpts] = useState({ entities: true });
   const [tip, setTip] = useState<TipState | null>(null);
   const hideTimer = useRef<number>();
   const pageRef = useRef<HTMLDivElement>(null);
@@ -370,20 +423,16 @@ export function Reader() {
     }
   };
 
-  const onTarget = (t: Target, el: HTMLElement, click: boolean) => {
+  const onTarget = (t: Target, el: HTMLElement) => {
     window.clearTimeout(hideTimer.current);
-    if (click && t.kind === 'word') {
-      openWord(t.id);
-      return;
-    }
     setTip({ target: t, rect: el.getBoundingClientRect() });
   };
   const scheduleHide = () => {
     window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => setTip(null), 260);
   };
-  const openWord = (id: string) => {
-    setWord(id);
+  const onWord = (s: WordSel) => {
+    setWordSel(s);
     setTab('word');
     setPanel(true);
     setTip(null);
@@ -432,8 +481,21 @@ export function Reader() {
           ) : (
             <button className="icon-btn" title="Compare translations" onClick={() => setCompare(translation === 'eng_kjv' ? 'BSB' : 'eng_kjv')}><IconColumns /></button>
           )}
-          <button className="chip" aria-pressed={opts.entities} onClick={() => setOpts((o) => ({ ...o, entities: !o.entities }))}>People & places</button>
-          <button className="chip" aria-pressed={opts.words} onClick={() => setOpts((o) => ({ ...o, words: !o.words }))}>Word studies</button>
+          <button className="chip" aria-pressed={opts.entities && !wordMode} disabled={wordMode} title={wordMode ? 'Turn off Original words to link people and places' : undefined} onClick={() => setOpts((o) => ({ ...o, entities: !o.entities }))}>People & places</button>
+          <button
+            className="chip"
+            aria-pressed={wordMode}
+            title="Select any word to see the Hebrew or Greek behind it"
+            onClick={() => {
+              setWordMode(!wordMode);
+              if (!wordMode) {
+                setTab('word');
+                setPanel(true);
+              } else setWordSel(null);
+            }}
+          >
+            Original words
+          </button>
           <button className="icon-btn" title="Study panel" onClick={() => setPanel((p) => !p)}><IconPanel /></button>
         </div>
         <div className={`page scroll-y ${compareWith ? 'compare' : ''}`} ref={pageRef} onScroll={() => tip && setTip(null)}>
@@ -449,7 +511,7 @@ export function Reader() {
                 <div className="page-inner">
                   <h1 className="chapter-title">{b.name} {b.chapters > 1 ? chapter : ''}</h1>
                   <p className="chapter-sub">{b.genre} · {b.author} · {trName(effectiveTranslation(translation, book))}</p>
-                  <ChapterText translation={translation} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} />
+                  <ChapterText translation={translation} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} />
                 </div>
               )}
               {compareWith && (
@@ -462,7 +524,7 @@ export function Reader() {
                     {[translation, compareWith].map((t) => (
                       <div key={t}>
                         <div className="col-head">{TRANSLATIONS.find((x) => x.id === effectiveTranslation(t, book))?.name}</div>
-                        <ChapterText translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} />
+                        <ChapterText translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} />
                       </div>
                     ))}
                   </div>
@@ -499,8 +561,12 @@ export function Reader() {
             </div>
             <div className="side-body scroll-y">
               {tab === 'commentary' && <CommentaryPanel />}
-              {tab === 'word' && (word ? <WordStudy id={word} compact /> : (
-                <div className="side-empty"><span className="serif">Original languages</span>Click any word with a dotted underline to study the Hebrew or Greek behind it.</div>
+              {tab === 'word' && (wordSel && wordMode ? <WordPanel sel={wordSel} /> : (
+                <div className="side-empty">
+                  <span className="serif">Original languages</span>
+                  {wordMode ? 'Click any word in the text to see the Hebrew or Greek behind it.' : 'Turn on Original words, then click any word in the text to see the Hebrew or Greek behind it.'}
+                  {!wordMode && <div style={{ marginTop: 14 }}><button className="btn primary" onClick={() => setWordMode(true)}>Turn on Original words</button></div>}
+                </div>
               ))}
               {tab === 'context' && <ChapterContext />}
             </div>
@@ -508,7 +574,7 @@ export function Reader() {
         )}
       </AnimatePresence>
 
-      <AnimatePresence>{tip && <EntityTip key={`${tip.target.kind}${tip.target.id}`} tip={tip} onEnter={() => window.clearTimeout(hideTimer.current)} onLeave={scheduleHide} onWord={openWord} />}</AnimatePresence>
+      <AnimatePresence>{tip && <EntityTip key={`${tip.target.kind}${tip.target.id}`} tip={tip} onEnter={() => window.clearTimeout(hideTimer.current)} onLeave={scheduleHide} />}</AnimatePresence>
       <AnimatePresence>{picker && <BookPicker onClose={() => setPicker(false)} />}</AnimatePresence>
       <Peek view="read" />
     </div>

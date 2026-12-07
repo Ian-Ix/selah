@@ -1,10 +1,8 @@
 import { PEOPLE } from '../data/people';
 import { PLACES } from '../data/places';
-import { LEXICON } from '../data/lexicon';
-import { BOOK_BY_ID } from '../data/books';
 import { inContext } from './refs';
 
-export type Target = { kind: 'person' | 'place'; id: string } | { kind: 'word'; id: string };
+export type Target = { kind: 'person' | 'place'; id: string };
 
 export interface Segment {
   text: string;
@@ -27,7 +25,7 @@ function escape(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function buildMatcher(book: string, chapter: number, words: boolean, entities: boolean): Matcher {
+function buildMatcher(book: string, chapter: number, entities: boolean): Matcher {
   const map = new Map<string, Target>();
   const add = (text: string, t: Target, caseInsensitive = false) => {
     if (!map.has(text)) map.set(text, t);
@@ -53,27 +51,17 @@ function buildMatcher(book: string, chapter: number, words: boolean, entities: b
     }
   }
 
-  if (words) {
-    const lang = BOOK_BY_ID[book]?.testament === 'NT' ? 'Greek' : 'Hebrew';
-    for (const l of LEXICON) {
-      if (l.lang !== lang) continue;
-      for (const t of l.triggers) {
-        const ci = t === t.toLowerCase();
-        add(t, { kind: 'word', id: l.id }, ci);
-      }
-    }
-  }
 
   const keys = [...map.keys()].sort((a, b) => b.length - a.length);
   const re = keys.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${keys.map(escape).join('|')})(?![\\p{L}\\p{N}])`, 'gu') : null;
   return { re, map };
 }
 
-export function annotate(text: string, book: string, chapter: number, opts: { words: boolean; entities: boolean }): Segment[] {
-  const key = `${book}:${chapter}:${opts.words}:${opts.entities}`;
+export function annotate(text: string, book: string, chapter: number, opts: { entities: boolean }): Segment[] {
+  const key = `${book}:${chapter}:${opts.entities}`;
   let m = cache.get(key);
   if (!m) {
-    m = buildMatcher(book, chapter, opts.words, opts.entities);
+    m = buildMatcher(book, chapter, opts.entities);
     cache.set(key, m);
   }
   if (!m.re) return [{ text }];
