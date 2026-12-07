@@ -1,0 +1,45 @@
+{
+ "attribution": "Elevation: Mapzen Terrain Tiles on AWS (SRTM, GMTED2010, ETOPO1 and others). Lakes & rivers: Natural Earth.",
+ "haze": "#e7e2d4",
+ "tiers": [
+  {
+   "id": "A",
+   "lonMin": -16,
+   "lonMax": 78,
+   "latMin": 4,
+   "latMax": 62,
+   "cols": 628,
+   "rows": 388,
+   "width": 2561,
+   "height": 1580,
+   "color": "A.jpg",
+   "heights": "A.png"
+  },
+  {
+   "id": "B",
+   "lonMin": 8,
+   "lonMax": 55,
+   "latMin": 21,
+   "latMax": 47,
+   "cols": 784,
+   "rows": 434,
+   "width": 4087,
+   "height": 2261,
+   "color": "B.jpg",
+   "heights": "B.png"
+  },
+  {
+   "id": "C",
+   "lonMin": 33.4,
+   "lonMax": 37.6,
+   "latMin": 28.8,
+   "latMax": 34.2,
+   "cols": 337,
+   "rows": 433,
+   "width": 1615,
+   "height": 2077,
+   "color": "C.jpg",
+   "heights": "C.png"
+  }
+ ]
+}

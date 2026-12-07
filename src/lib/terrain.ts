@@ -1,13 +1,13 @@
-import { BOUNDS, ISLANDS, RIDGES, RIFT, RIVERS, WATER } from '../data/geo';
+import * as THREE from 'three';
 
-// Projection: 1 unit = 1° latitude; longitude scaled by cos(34°).
-export const LAT0 = 34;
-const KX = Math.cos((LAT0 * Math.PI) / 180);
-export const LON_C = (BOUNDS.lonMin + BOUNDS.lonMax) / 2;
-export const LAT_C = (BOUNDS.latMin + BOUNDS.latMax) / 2;
-export const WORLD_W = (BOUNDS.lonMax - BOUNDS.lonMin) * KX;
-export const WORLD_H = BOUNDS.latMax - BOUNDS.latMin;
-export const VERT = 0.9; // vertical exaggeration
+// World units: 1 unit = 1° of latitude; longitude is scaled by cos(34°). Heights are exaggerated.
+const KX = Math.cos((34 * Math.PI) / 180);
+export const LON_C = 31;
+export const LAT_C = 34.25;
+/** The region the atlas is about. The camera's focus point is kept inside it. */
+export const ROI = { lonMin: 10, lonMax: 52, latMin: 24, latMax: 44.5 };
+/** World units per metre of elevation (12× exaggerated). */
+export const VSCALE = 12 / 111_320;
 
 export function project(lon: number, lat: number): [number, number] {
   return [(lon - LON_C) * KX, -(lat - LAT_C)];
@@ -16,133 +16,156 @@ export function unproject(x: number, z: number): [number, number] {
   return [x / KX + LON_C, -z + LAT_C];
 }
 
-const PX = 40; // mask pixels per degree
-const MW = Math.round((BOUNDS.lonMax - BOUNDS.lonMin) * PX);
-const MH = Math.round((BOUNDS.latMax - BOUNDS.latMin) * PX);
-
-let mask: Uint8ClampedArray | null = null;
-let soft: Uint8ClampedArray | null = null;
-
-function buildMasks() {
-  const make = (blur: number) => {
-    const c = document.createElement('canvas');
-    c.width = MW;
-    c.height = MH;
-    const g = c.getContext('2d', { willReadFrequently: true })!;
-    if (blur) g.filter = `blur(${blur}px)`;
-    g.fillStyle = '#fff';
-    g.fillRect(-20, -20, MW + 40, MH + 40);
-    const path = (poly: [number, number][]) => {
-      g.beginPath();
-      poly.forEach(([lon, lat], i) => {
-        const x = (lon - BOUNDS.lonMin) * PX;
-        const y = (BOUNDS.latMax - lat) * PX;
-        // push polygons that touch the map edge slightly outward so blur doesn't fade them
-        const ex = lon <= BOUNDS.lonMin ? -30 : lon >= BOUNDS.lonMax ? MW + 30 : x;
-        const ey = lat >= BOUNDS.latMax ? -30 : lat <= BOUNDS.latMin ? MH + 30 : y;
-        if (i === 0) g.moveTo(ex, ey);
-        else g.lineTo(ex, ey);
-      });
-      g.closePath();
-      g.fill();
-    };
-    g.fillStyle = '#000';
-    WATER.forEach(path);
-    g.fillStyle = '#fff';
-    ISLANDS.forEach(path);
-    return g.getImageData(0, 0, MW, MH).data;
-  };
-  mask = make(0);
-  soft = make(10);
+export interface TierMeta {
+  id: string;
+  lonMin: number;
+  lonMax: number;
+  latMin: number;
+  latMax: number;
+  cols: number;
+  rows: number;
+  width: number;
+  height: number;
+  color: string;
+  heights: string;
+}
+export interface TerrainIndex {
+  attribution: string;
+  haze: string;
+  tiers: TierMeta[];
+}
+export interface Tier {
+  meta: TierMeta;
+  /** Elevation in metres, row-major from the north-west corner. */
+  heights: Float32Array;
+  /** 0 land, 128 lake, 255 sea. */
+  water: Uint8Array;
 }
 
-function sample(data: Uint8ClampedArray, lon: number, lat: number): number {
-  const x = Math.min(MW - 1, Math.max(0, Math.round((lon - BOUNDS.lonMin) * PX)));
-  const y = Math.min(MH - 1, Math.max(0, Math.round((BOUNDS.latMax - lat) * PX)));
-  return data[(y * MW + x) * 4] / 255;
+const base = `${import.meta.env.BASE_URL}terrain/`;
+const loaded: Tier[] = []; // coarsest first
+let version = 0;
+const listeners = new Set<() => void>();
+
+/** Bumped whenever a finer tier arrives, so cached heights can be refreshed. */
+export const terrainVersion = () => version;
+export function onTerrainChange(fn: () => void) {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
 }
 
-function distToPolyline(lon: number, lat: number, pts: [number, number][]): number {
-  let best = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, ay] = pts[i];
-    const [bx, by] = pts[i + 1];
-    const dx = bx - ax;
-    const dy = by - ay;
-    const t = Math.max(0, Math.min(1, ((lon - ax) * dx + (lat - ay) * dy) / (dx * dx + dy * dy || 1)));
-    const px = ax + t * dx - lon;
-    const py = ay + t * dy - lat;
-    best = Math.min(best, px * px + py * py);
+let indexP: Promise<TerrainIndex> | null = null;
+export const loadIndex = (): Promise<TerrainIndex> => (indexP ??= fetch(`${base}tiers.json`).then((r) => r.json()));
+
+const tierP = new Map<string, Promise<Tier>>();
+/** Loads a tier's height grid once; later calls share the result. */
+export function loadTier(meta: TierMeta): Promise<Tier> {
+  let p = tierP.get(meta.id);
+  if (!p) tierP.set(meta.id, (p = fetchTier(meta)));
+  return p;
+}
+
+/** Decodes a PNG without colour management or premultiplication, so its bytes arrive intact. */
+export async function decodePng(url: string) {
+  const blob = await (await fetch(url)).blob();
+  const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const c = document.createElement('canvas');
+  c.width = bmp.width;
+  c.height = bmp.height;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  return g.getImageData(0, 0, c.width, c.height);
+}
+
+async function fetchTier(meta: TierMeta): Promise<Tier> {
+  const img = await decodePng(base + meta.heights);
+  const n = meta.cols * meta.rows;
+  const heights = new Float32Array(n);
+  const water = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    heights[k] = img.data[k * 4] * 256 + img.data[k * 4 + 1] - 1000;
+    water[k] = img.data[k * 4 + 2];
   }
-  return Math.sqrt(best);
+  const tier = { meta, heights, water };
+  loaded.push(tier);
+  loaded.sort((a, b) => (b.meta.lonMax - b.meta.lonMin) - (a.meta.lonMax - a.meta.lonMin));
+  version++;
+  listeners.forEach((fn) => fn());
+  return tier;
 }
 
-function hash(x: number, y: number) {
-  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return s - Math.floor(s);
+export const textureUrl = (meta: TierMeta) => base + meta.color;
+
+function sampleTier(t: Tier, lon: number, lat: number) {
+  const m = t.meta;
+  const fx = Math.min(m.cols - 1.0001, Math.max(0, ((lon - m.lonMin) / (m.lonMax - m.lonMin)) * (m.cols - 1)));
+  const fy = Math.min(m.rows - 1.0001, Math.max(0, ((m.latMax - lat) / (m.latMax - m.latMin)) * (m.rows - 1)));
+  const x = Math.floor(fx), y = Math.floor(fy), ax = fx - x, ay = fy - y;
+  const h = (i: number, j: number) => vertexY(t, j * m.cols + i);
+  const top = h(x, y) + (h(x + 1, y) - h(x, y)) * ax;
+  const bot = h(x, y + 1) + (h(x + 1, y + 1) - h(x, y + 1)) * ax;
+  return top + (bot - top) * ay;
 }
-function vnoise(x: number, y: number) {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+
+/** Mesh height of a grid vertex: the sea is flat, lakes sit at their surface. */
+function vertexY(t: Tier, k: number) {
+  return t.water[k] === 255 ? 0 : t.heights[k] * VSCALE;
 }
-function fbm(x: number, y: number) {
-  let s = 0, amp = 0.5, f = 1;
-  for (let i = 0; i < 5; i++) {
-    s += amp * vnoise(x * f, y * f);
-    f *= 2.03;
-    amp *= 0.5;
+
+/** Ground height in world units at a point, from the finest tier loaded there. */
+export function heightAt(lon: number, lat: number): number {
+  for (let i = loaded.length - 1; i >= 0; i--) {
+    const m = loaded[i].meta;
+    if (lon >= m.lonMin && lon <= m.lonMax && lat >= m.latMin && lat <= m.latMax) return sampleTier(loaded[i], lon, lat);
   }
-  return s;
+  return 0;
 }
 
-const smooth = (e0: number, e1: number, x: number) => {
-  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
-};
+/** Extent of the world tier, used for the border overlay's texture coordinates. */
+let worldExtent: { lonMin: number; lonMax: number; latMin: number; latMax: number } | null = null;
+export const setWorldExtent = (e: typeof worldExtent) => void (worldExtent = e);
 
-export interface TerrainSample {
-  h: number;
-  land: number;
-  green: number;
-  river: number;
-}
-
-export function terrainAt(lon: number, lat: number): TerrainSample {
-  if (!mask) buildMasks();
-  const land = sample(mask!, lon, lat);
-  const s = sample(soft!, lon, lat);
-  let ridge = 0;
-  for (const r of RIDGES) {
-    const d = distToPolyline(lon, lat, r.pts);
-    if (d < r.w * 3) ridge += r.h * Math.exp(-((d / r.w) ** 2));
+/**
+ * Builds a terrain mesh for a tier. Triangles lying wholly inside `hole` (where a finer tier
+ * takes over) are left out, so the tiers never fight over the same ground.
+ */
+export function buildGeometry(t: Tier, hole: { lonMin: number; lonMax: number; latMin: number; latMax: number } | null) {
+  const { cols, rows, lonMin, lonMax, latMin, latMax } = t.meta;
+  const n = cols * rows;
+  const pos = new Float32Array(n * 3);
+  const uv = new Float32Array(n * 2);
+  const uvW = new Float32Array(n * 2);
+  const inHole = new Uint8Array(n);
+  const W = worldExtent ?? t.meta;
+  for (let j = 0; j < rows; j++) {
+    const lat = latMax - (j * (latMax - latMin)) / (rows - 1);
+    for (let i = 0; i < cols; i++) {
+      const lon = lonMin + (i * (lonMax - lonMin)) / (cols - 1);
+      const k = j * cols + i;
+      const [x, z] = project(lon, lat);
+      pos[k * 3] = x;
+      pos[k * 3 + 1] = vertexY(t, k);
+      pos[k * 3 + 2] = z;
+      uv[k * 2] = i / (cols - 1);
+      uv[k * 2 + 1] = 1 - j / (rows - 1);
+      uvW[k * 2] = (lon - W.lonMin) / (W.lonMax - W.lonMin);
+      uvW[k * 2 + 1] = (lat - W.latMin) / (W.latMax - W.latMin);
+      if (hole && lon > hole.lonMin && lon < hole.lonMax && lat > hole.latMin && lat < hole.latMax) inHole[k] = 1;
+    }
   }
-  const n = fbm(lon * 0.9, lat * 0.9);
-  const detail = fbm(lon * 4.1 + 13, lat * 4.1 - 7);
-  let h: number;
-  if (land > 0.5) {
-    const coast = smooth(0.45, 0.98, s);
-    h = (0.05 + ridge * (0.55 + 0.6 * n) + n * 0.12 + detail * 0.05 * (0.4 + ridge)) * coast;
-    const rd = distToPolyline(lon, lat, RIFT);
-    h -= 0.22 * Math.exp(-((rd / 0.13) ** 2)) * coast;
-    h = Math.max(h, 0.01);
-  } else {
-    h = -0.012 - 0.3 * smooth(0.5, 0.02, s) - n * 0.03 * (1 - s);
-  }
-  let river = 0;
-  for (const rv of RIVERS) river = Math.max(river, Math.exp(-((distToPolyline(lon, lat, rv.pts) / 0.35) ** 2)));
-  // Aridity: deserts south of ~31.5°N and across the Syrian–Arabian steppe.
-  const desertSouth = smooth(32.5, 30.5, lat);
-  const syrian = smooth(37, 39, lon) * smooth(36, 34.5, lat) * smooth(30, 31.5, lat);
-  const persia = smooth(48, 51, lon) * smooth(36, 33, lat);
-  const arid = Math.min(1, desertSouth + syrian * 0.85 + persia * 0.6);
-  const green = Math.max(0, Math.min(1, 1 - arid + river * 0.9 + (n - 0.5) * 0.3));
-  return { h: h * VERT, land, green, river };
-}
-
-export function heightAt(lon: number, lat: number) {
-  const t = terrainAt(lon, lat);
-  return Math.max(t.h, 0);
+  const idx: number[] = [];
+  for (let j = 0; j < rows - 1; j++)
+    for (let i = 0; i < cols - 1; i++) {
+      const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+      if (!(inHole[a] && inHole[b] && inHole[c])) idx.push(a, c, b);
+      if (!(inHole[b] && inHole[c] && inHole[d])) idx.push(b, c, d);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('uvW', new THREE.BufferAttribute(uvW, 2));
+  g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+  g.computeBoundingSphere();
+  return g;
 }

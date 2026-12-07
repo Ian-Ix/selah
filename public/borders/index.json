@@ -1,0 +1,90 @@
+{
+ "extent": {
+  "lonMin": -16,
+  "lonMax": 78,
+  "latMin": 4,
+  "latMax": 62
+ },
+ "width": 2561,
+ "height": 1580,
+ "snapshots": [
+  {
+   "id": "bc2000",
+   "year": -2000,
+   "label": "c. 2000 BC",
+   "title": "Age of the patriarchs"
+  },
+  {
+   "id": "bc1450",
+   "year": -1450,
+   "label": "c. 1450 BC",
+   "title": "Exodus (early date)"
+  },
+  {
+   "id": "bc1150",
+   "year": -1150,
+   "label": "c. 1150 BC",
+   "title": "Time of the judges"
+  },
+  {
+   "id": "bc970",
+   "year": -970,
+   "label": "c. 970 BC",
+   "title": "United kingdom"
+  },
+  {
+   "id": "bc850",
+   "year": -850,
+   "label": "c. 850 BC",
+   "title": "Israel and Judah divided"
+  },
+  {
+   "id": "bc700",
+   "year": -700,
+   "label": "c. 700 BC",
+   "title": "Assyria and Hezekiah"
+  },
+  {
+   "id": "bc580",
+   "year": -580,
+   "label": "c. 580 BC",
+   "title": "Exile in Babylon"
+  },
+  {
+   "id": "bc500",
+   "year": -500,
+   "label": "c. 500 BC",
+   "title": "Return under Persia"
+  },
+  {
+   "id": "bc100",
+   "year": -100,
+   "label": "c. 100 BC",
+   "title": "Between the Testaments"
+  },
+  {
+   "id": "ad30",
+   "year": 30,
+   "label": "c. AD 30",
+   "title": "Life of Jesus"
+  },
+  {
+   "id": "ad60",
+   "year": 60,
+   "label": "c. AD 60",
+   "title": "Paul and the early church"
+  }
+ ],
+ "eras": {
+  "patriarchs": "bc2000",
+  "exodus": "bc1450",
+  "judges": "bc1150",
+  "kingdom": "bc970",
+  "divided": "bc850",
+  "exile": "bc580",
+  "return": "bc500",
+  "gospels": "ad30",
+  "church": "ad60"
+ },
+ "note": "Hand-drawn and approximate; many borders were fluid or disputed."
+}

@@ -22,7 +22,7 @@ npm run build      # production bundle in dist/
 | **Hover tooltips** | People and places in the text are underlined; hover/tap shows time, place, significance, with jumps to Map / Timeline / Network. Ambiguous names (John, Mary, Joseph, Herod, Saul, James…) are linked only in chapters where the identity is clear. |
 | **Commentary** | 13 voices tagged by perspective — Reformed (Henry, Calvin, Gill), Wesleyan-Arminian (Clarke), Lutheran (Luther, Keil & Delitzsch), Dispensational (Scofield), Patristic (Aquinas' *Catena Aurea*), Restorationist (Johnson), Evangelical (JFB, Barnes, Tyndale Open Study Notes), Jewish background (Lightfoot). Verse-by-verse; tap a verse number. |
 | **Word studies** | 34 key Hebrew/Greek words with lemma, transliteration, Strong's, semantic range, and the same word used in other contexts (live excerpts). Dotted-underlined words in the reader open them. |
-| **3D Atlas** | Procedural terrain of the biblical world (Rome → Persia), rivers, ~55 places, animated journeys (Abraham, Exodus, Exile, Paul ×3), era filter, fly-to, detail sheet with excerpts → "Read in context". |
+| **3D Atlas** | Real elevation and coastlines in three levels of detail (world → biblical lands → Israel at ~300 m), fading into haze at the edges; panning is kept to the region of interest. ~55 places with large tap targets and clickable names (names hide only where they would overlap), animated journeys, live compass (tap to turn north up), era filter, fly-to, detail sheet → "Read in context". **Borders:** political maps for 11 periods (2000 BC → AD 60) on a timeline you can scrub (maps blend as you drag); choosing an era jumps to its map; tap a realm's name for its biblical connection. |
 | **Timeline** | Zoom/pan; three lanes: events, *what each book describes*, *when each book was written* — with traditional vs. critical dating toggle and a connector showing the gap between events and authorship. |
 | **People** | ~115 people and ~150 sourced relationships (family, conflict, calling/succession, alliances), laid out chronologically; drag, zoom, search, filter; every relation cites its verse. |
 | **Topics** | Soteriology, Christology, Eschatology, Baptism, Dispensationalism & Covenant Theology, Sexual Ethics — each with grouped texts, the major traditions in their own terms, open tensions, and a synthesis. Global search across topics, words, people, places, events. |
@@ -32,10 +32,11 @@ npm run build      # production bundle in dist/
 
 ```
 src/
-  data/        curated, typed datasets (books, people+relations, places+routes, events, lexicon, topics, geo)
-  lib/         api.ts (Bible API + cache) · annotate.ts (entity/word linking) · refs.ts · terrain.ts · entities.ts
+  data/        curated, typed datasets (books, people+relations, places+routes, events, lexicon, topics)
+  lib/         api.ts (Bible API + cache) · annotate.ts (entity/word linking) · refs.ts · terrain.ts · borders.ts · entities.ts
   components/  Peek (detail sheet), EntityTip, Excerpt, WordStudy, Icons
-  views/       Reader, MapView (three.js), TimelineView (d3-zoom), PeopleView (d3-force), TopicsView, WordsView
+  views/       Reader, MapView + map/ (three.js), TimelineView (d3-zoom), PeopleView (d3-force), TopicsView, WordsView
+scripts/       bake-terrain.mjs (elevation + colour tiers → public/terrain) · borders-src.mjs + bake-borders.mjs (political maps → public/borders)
   store.ts     zustand: navigation, focus, settings (persisted)
 ```
 
@@ -58,7 +59,6 @@ serves public-domain and openly licensed texts with CORS enabled.
   STEPBible TAHOT/TAGNT (CC BY 4.0) so every word links to its lemma, morphology and full concordance.
 - **Complete entity data:** import Theographic Bible Metadata (people, places, events, ~3,000 people,
   CC BY-SA) and OpenBible.info geocoding to cover every named person and place.
-- **Real terrain:** swap the hand-traced coastlines for Natural Earth + SRTM elevation tiles.
 - **AI topical research:** a small server endpoint that gathers texts (Nave's/Torrey's topical indexes
   plus semantic search) and asks Claude to group and synthesize them for *any* user-entered topic, with
   citations checked against the retrieved verses.
@@ -68,6 +68,10 @@ serves public-domain and openly licensed texts with CORS enabled.
 - **Commercial release:** ESV and NIV keys here are personal and non-commercial. Selling the app needs licences from
   Crossway (ESV) and Biblica (NIV); NASB, CSB and NLT are available through API.Bible's paid plans with the same provider layer (`src/lib/licensed.ts`).
 - Notes, highlights, reading plans, sync across devices.
+
+## Map data
+
+Terrain is baked offline by `node --max-old-space-size=6000 scripts/bake-terrain.mjs` from Mapzen Terrain Tiles on AWS (SRTM, GMTED2010, ETOPO1) and Natural Earth lakes and rivers; the colouring (desert, steppe, irrigated land) is a model, not imagery. Borders are hand-drawn in `scripts/borders-src.mjs` at atlas scale and baked by `node scripts/bake-borders.mjs`; they are approximate, and many frontiers were fluid or disputed.
 
 ## Accuracy notes
 
