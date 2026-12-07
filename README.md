@@ -3,6 +3,8 @@
 A cross-platform Bible study app: reader with translations, word studies, multi-perspective
 commentary, a 3D atlas, a dual timeline (events vs. authorship), a people network, and topical research.
 
+**Live:** https://ian-ix.github.io/selah/ (rebuilt automatically on every push to `main`). On iPhone: open it in Safari → Share → *Add to Home Screen*.
+
 ## Run it
 
 ```powershell
