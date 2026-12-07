@@ -24,11 +24,58 @@ const OUT = path.join(ROOT, 'public', 'terrain');
 fs.mkdirSync(CACHE, { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });
 
+// B and C are also baked as tiles: each tile has a few levels of detail (the finest is
+// `topCpp` degrees per pixel; each coarser level halves it), and the atlas loads only what the
+// view needs. Tile edges follow the tier's vertex grid (`tileSteps` grid cells per tile).
 const TIERS = [
   { id: 'A', lonMin: -16, lonMax: 78, latMin: 4, latMax: 62, cpp: 0.0367, vstep: 0.15, z: 6, zf: 9, edgeFade: 9, quality: 82 },
-  { id: 'B', lonMin: 8, lonMax: 55, latMin: 21, latMax: 47, cpp: 0.0115, vstep: 0.06, z: 7, zf: 5, blend: 1.6, quality: 80 },
-  { id: 'C', lonMin: 33.4, lonMax: 37.6, latMin: 28.8, latMax: 34.2, cpp: 0.0026, vstep: 0.0125, z: 9, zf: 2.4, blend: 0.45, quality: 82 },
+  { id: 'B', lonMin: 8, lonMax: 55, latMin: 21, latMax: 47, cpp: 0.0115, vstep: 0.06, z: 7, zf: 5, blend: 1.6, quality: 80,
+    tiled: true, tileSteps: [98, 109], topCpp: 0.0029, levels: 3, tileZ: 9, tileZf: 3.2 },
+  { id: 'C', lonMin: 33.4, lonMax: 37.6, latMin: 28.8, latMax: 34.2, cpp: 0.0026, vstep: 0.0125, z: 9, zf: 2.4, blend: 0.45, quality: 82,
+    tiled: true, tileSteps: [168, 216], topCpp: 0.0013, levels: 2, tileZ: 10, tileZf: 2 },
 ];
+// ONLY=B41,C10 re-bakes just those detail tiles (to check a fix) and leaves every index as it is.
+const ONLY = process.env.ONLY?.split(',');
+const TILE_PAD = 64; // pixels baked around each tile so blurs and floods match across seams
+
+/** Crops a padded tile bake and writes its levels of detail. */
+function writeTile(t, rgba, water, W, H) {
+  const pad = t.pad, w = W - 2 * pad, h = H - 2 * pad;
+  let img = Buffer.alloc(w * h * 4);
+  const mask = new Uint8Array(w * h);
+  let sea = 0;
+  for (let y = 0; y < h; y++) {
+    rgba.copy(img, y * w * 4, ((y + pad) * W + pad) * 4, ((y + pad) * W + pad + w) * 4);
+    for (let x = 0; x < w; x++) {
+      const v = water[(y + pad) * W + pad + x];
+      mask[y * w + x] = v;
+      if (v === 1) sea++;
+    }
+  }
+  // Open sea looks the same at any resolution: such tiles ship only their coarsest level.
+  const seaOnly = sea / (w * h) > 0.985;
+  const levels = [];
+  let lw = w, lh = h;
+  for (let L = t.levels - 1; L >= 0; L--) {
+    if (!seaOnly || L === 0) {
+      const file = `tiles/${t.id}-${L}.jpg`;
+      fs.writeFileSync(path.join(OUT, file), jpeg.encode({ data: img, width: lw, height: lh }, t.quality).data);
+      levels[L] = { file, w: lw, h: lh };
+    }
+    if (L === 0) break;
+    const nw = lw >> 1, nh = lh >> 1, half = Buffer.alloc(nw * nh * 4);
+    for (let y = 0; y < nh; y++)
+      for (let x = 0; x < nw; x++)
+        for (let k = 0; k < 4; k++) {
+          const a = ((2 * y) * lw + 2 * x) * 4 + k, b = a + lw * 4;
+          half[(y * nw + x) * 4 + k] = (img[a] + img[a + 4] + img[b] + img[b + 4] + 2) >> 2;
+        }
+    img = half;
+    lw = nw;
+    lh = nh;
+  }
+  return { levels: levels.filter(Boolean).length === t.levels ? levels : [levels[0]], mask, w, h };
+}
 
 /* ------------------------------------------------------------------ utilities */
 
@@ -92,17 +139,70 @@ async function loadTiles(t) {
   const list = [];
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) list.push([x, y]);
   let done = 0;
+  const fresh = [];
   await pool(list, 12, async ([x, y]) => {
-    const key = `${t.z}/${x}/${y}`;
-    if (tiles.has(key)) return;
-    const buf = await cached(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${key}.png`, `terrarium/${key}.png`);
-    const png = PNG.sync.read(buf);
-    const e = new Float32Array(65536);
-    for (let i = 0; i < 65536; i++) e[i] = png.data[i * 4] * 256 + png.data[i * 4 + 1] + png.data[i * 4 + 2] / 256 - 32768;
-    tiles.set(key, e);
+    if (tiles.has(`${t.z}/${x}/${y}`)) return;
+    await loadTile(t.z, x, y);
+    fresh.push([x, y]);
     if (++done % 40 === 0) process.stdout.write(`  tiles ${done}/${list.length}\r`);
   });
-  console.log(`  ${list.length} tiles at z${t.z}            `);
+  const patched = await patchHoles(t.z, fresh);
+  console.log(`  ${list.length} tiles at z${t.z}${patched ? `, ${patched} px of holes filled from coarser zooms` : ''}            `);
+}
+
+async function loadTile(z, x, y) {
+  const key = `${z}/${x}/${y}`;
+  if (tiles.has(key)) return tiles.get(key);
+  const buf = await cached(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${key}.png`, `terrarium/${key}.png`);
+  const png = PNG.sync.read(buf);
+  const e = new Float32Array(65536);
+  for (let i = 0; i < 65536; i++) e[i] = png.data[i * 4] * 256 + png.data[i * 4 + 1] + png.data[i * 4 + 2] / 256 - 32768;
+  tiles.set(key, e);
+  return e;
+}
+
+/**
+ * The tile set has holes at some zooms: patches filled with exactly 0 m where coarser zooms have real
+ * ground or sea floor (around Antioch at z9 the Gulf of Iskenderun comes out as dry land, for one).
+ * Fill every such pixel from the nearest coarser zoom that has data there.
+ */
+async function patchHoles(z, list) {
+  if (z < 8) return 0;
+  const zooms = [z - 1, z - 2];
+  for (const pz of zooms) {
+    const k = 2 ** (z - pz);
+    const parents = [...new Set(list.map(([x, y]) => `${Math.floor(x / k)}/${Math.floor(y / k)}`))].map((s) => s.split('/').map(Number));
+    await pool(parents, 12, async ([x, y]) => {
+      try { await loadTile(pz, x, y); } catch { /* no parent: leave the tile as it is */ }
+    });
+  }
+  const ancestorAt = (pz, gx, gy) => {
+    // gx, gy: pixel coordinates at zoom z; bilinear at zoom pz.
+    const k = 2 ** (z - pz);
+    const px = (gx + 0.5) / k - 0.5, py = (gy + 0.5) / k - 0.5;
+    const ix = Math.floor(px), iy = Math.floor(py), fx = px - ix, fy = py - iy;
+    const g = (i, j) => tiles.get(`${pz}/${i >> 8}/${j >> 8}`)?.[(j & 255) * 256 + (i & 255)];
+    const a = g(ix, iy), b = g(ix + 1, iy), c = g(ix, iy + 1), d = g(ix + 1, iy + 1);
+    if (a === undefined || b === undefined || c === undefined || d === undefined) return null;
+    return lerp(lerp(a, b, fx), lerp(c, d, fx), fy);
+  };
+  let patched = 0;
+  for (const [x, y] of list) {
+    const e = tiles.get(`${z}/${x}/${y}`);
+    for (let j = 0; j < 256; j++)
+      for (let i = 0; i < 256; i++) {
+        if (Math.abs(e[j * 256 + i]) > 0.05) continue;
+        for (const pz of zooms) {
+          const v = ancestorAt(pz, x * 256 + i, y * 256 + j);
+          if (v !== null && Math.abs(v) > 3) {
+            e[j * 256 + i] = v;
+            patched++;
+            break;
+          }
+        }
+      }
+  }
+  return patched;
 }
 
 function elevation(lon, lat, z) {
@@ -301,7 +401,7 @@ function waterColour(depth, lakeName) {
 
 /* ------------------------------------------------------------------ baking one tier */
 
-const INLAND_SEAS = [{ name: 'Caspian Sea', seed: [51, 41.5], below: -26.5, level: -28 }];
+const INLAND_SEAS = [{ name: 'Caspian Sea', seed: [51, 41.5], below: -26.5, level: -28, box: [45.5, 56, 36, 48] }];
 
 const OCEAN_SEEDS = [
   [18, 35], [5, 38], [28, 34], [33.5, 33.5], [25, 38], [15, 43], [34, 43], [36.5, 46], [38, 20], [35.5, 26], [34.65, 28.55],
@@ -310,13 +410,13 @@ const OCEAN_SEEDS = [
 
 async function bakeTier(t, parent, vectors) {
   const t0 = Date.now();
-  console.log(`\nTier ${t.id}: lon ${t.lonMin}–${t.lonMax}, lat ${t.latMin}–${t.latMax}`);
+  if (!t.tile) console.log(`\nTier ${t.id}: lon ${t.lonMin}–${t.lonMax}, lat ${t.latMin}–${t.latMax}`);
   await loadTiles(t);
-  const W = Math.round((t.lonMax - t.lonMin) / t.cpp), H = Math.round((t.latMax - t.latMin) / t.cpp);
+  const W = t.W ?? Math.round((t.lonMax - t.lonMin) / t.cpp), H = t.H ?? Math.round((t.latMax - t.latMin) / t.cpp);
   const dLon = (t.lonMax - t.lonMin) / W, dLat = (t.latMax - t.latMin) / H;
   const lonAt = (x) => t.lonMin + (x + 0.5) * dLon, latAt = (y) => t.latMax - (y + 0.5) * dLat;
   const N = W * H;
-  console.log(`  colour ${W}×${H}`);
+  if (!t.tile) console.log(`  colour ${W}×${H}`);
 
   // 1. Elevation at colour resolution.
   const dem = new Float32Array(N);
@@ -369,15 +469,21 @@ async function bakeTier(t, parent, vectors) {
   // Inland seas without a Natural Earth outline: flood from a seed below their surface level.
   for (const sea of INLAND_SEAS) {
     const x = Math.floor((sea.seed[0] - t.lonMin) / dLon), y = Math.floor((t.latMax - sea.seed[1]) / dLat);
-    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    const st = [];
+    if (x >= 0 && y >= 0 && x < W && y < H) st.push(y * W + x);
+    // A tile may hold part of the sea without its seed: start from wherever the parent has it.
+    // Only inside the sea's own box: other lakes (the Dead Sea, Galilee) also lie below its level.
+    const [bx0, bx1, by0, by1] = sea.box;
+    const inBox = (p) => { const lon = lonAt(p % W), lat = latAt((p / W) | 0); return lon > bx0 && lon < bx1 && lat > by0 && lat < by1; };
+    if (t.tile && parent) for (let p = 0; p < N; p += 7) if (dem[p] < sea.below && !lakeId[p] && inBox(p) && parent.waterAt(lonAt(p % W), latAt((p / W) | 0)) === 2) st.push(p);
+    if (!st.length) continue;
     lakes.push({ name: sea.name, rings: [] });
     const id = lakes.length - 1;
     lakeLevel[id] = sea.level;
     let s = 0;
-    const st = [y * W + x];
     while (st.length) {
       const p = st.pop();
-      if (lakeId[p] || water[p] || dem[p] >= sea.below) continue;
+      if (lakeId[p] || water[p] || dem[p] >= sea.below || !inBox(p)) continue;
       lakeId[p] = id;
       s++;
       const px = p % W, py = (p / W) | 0;
@@ -386,7 +492,7 @@ async function bakeTier(t, parent, vectors) {
       if (py > 0) st.push(p - W);
       if (py < H - 1) st.push(p + W);
     }
-    console.log(`  ${sea.name}: ${s} px`);
+    if (!t.tile) console.log(`  ${sea.name}: ${s} px`);
   }
   for (let p = 0; p < N; p++) if (lakeId[p]) water[p] = 2;
 
@@ -445,7 +551,8 @@ async function bakeTier(t, parent, vectors) {
   }
 
   // 6. Fade into the parent tier (or into haze at the world's edge).
-  const edgeDist = (lon, lat) => Math.min(lon - t.lonMin, t.lonMax - lon, lat - t.latMin, t.latMax - lat);
+  const fe = t.fadeExt ?? t; // tiles fade by their tier's edges, not their own
+  const edgeDist = (lon, lat) => Math.min(lon - fe.lonMin, fe.lonMax - lon, lat - fe.latMin, fe.latMax - lat);
   const fadeAt = (lon, lat) => (parent ? smooth(0, t.blend, edgeDist(lon, lat)) : smooth(0, t.edgeFade, edgeDist(lon, lat)));
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
@@ -463,7 +570,8 @@ async function bakeTier(t, parent, vectors) {
     rgba[p * 4 + 2] = Math.max(0, Math.min(255, Math.round(rgb[p * 3 + 2] * 255)));
     rgba[p * 4 + 3] = 255;
   }
-  fs.writeFileSync(path.join(OUT, `${t.id}.jpg`), jpeg.encode({ data: rgba, width: W, height: H }, t.quality).data);
+  if (t.tile) return writeTile(t, rgba, water, W, H);
+  if (!t.tiled) fs.writeFileSync(path.join(OUT, `${t.id}.jpg`), jpeg.encode({ data: rgba, width: W, height: H }, t.quality).data);
 
   // 7. Vertex heights.
   const cols = Math.round((t.lonMax - t.lonMin) / t.vstep) + 1, rows = Math.round((t.latMax - t.latMin) / t.vstep) + 1;
@@ -567,6 +675,55 @@ const vectors = { lakes, rivers };
 const baked = [];
 for (const t of TIERS) baked.push(await bakeTier(t, baked[baked.length - 1] ?? null, vectors));
 
+// Detail tiles for the tiled tiers. Each tile fades into the coarser tier at its tier's edge, just
+// like the tier itself, and seeds its sea from the tier's own (coarser) water mask.
+fs.rmSync(path.join(OUT, 'tiles'), { recursive: true, force: true });
+fs.mkdirSync(path.join(OUT, 'tiles'), { recursive: true });
+fs.mkdirSync(path.join(CACHE, 'masks'), { recursive: true });
+const tileIndex = [];
+const maskIndex = [];
+for (let k = 0; k < TIERS.length; k++) {
+  const T = TIERS[k];
+  if (!T.tiled) continue;
+  const base = baked[k], meta = base.meta, up = baked[k - 1];
+  const parent = { waterAt: base.waterAt, colourAt: up.colourAt, heightAt: base.heightAt };
+  const sLon = (T.lonMax - T.lonMin) / (meta.cols - 1), sLat = (T.latMax - T.latMin) / (meta.rows - 1);
+  const [tx, ty] = T.tileSteps;
+  const m = 2 ** (T.levels - 1);
+  console.log(`\nTiles for ${T.id} (finest ${T.topCpp}°/px, z${T.tileZ})`);
+  for (let j0 = 0; j0 < meta.rows - 1; j0 += ty)
+    for (let i0 = 0; i0 < meta.cols - 1; i0 += tx) {
+      const t0 = Date.now();
+      const i1 = Math.min(meta.cols - 1, i0 + tx), j1 = Math.min(meta.rows - 1, j0 + ty);
+      const ext = { lonMin: T.lonMin + i0 * sLon, lonMax: T.lonMin + i1 * sLon, latMax: T.latMax - j0 * sLat, latMin: T.latMax - j1 * sLat };
+      const w = m * Math.max(1, Math.round((ext.lonMax - ext.lonMin) / T.topCpp / m));
+      const h = m * Math.max(1, Math.round((ext.latMax - ext.latMin) / T.topCpp / m));
+      const dx = (ext.lonMax - ext.lonMin) / w, dy = (ext.latMax - ext.latMin) / h;
+      const id = `${T.id}${(i0 / tx) | 0}${(j0 / ty) | 0}`;
+      if (ONLY && !ONLY.includes(id)) continue;
+      tiles.clear(); // elevation tiles for one detail tile at a time keeps memory flat
+      const res = await bakeTier(
+        {
+          id, tile: true, pad: TILE_PAD, levels: T.levels, quality: 80, z: T.tileZ, zf: T.tileZf, blend: T.blend, fadeExt: T,
+          cpp: dx, W: w + 2 * TILE_PAD, H: h + 2 * TILE_PAD,
+          lonMin: ext.lonMin - TILE_PAD * dx, lonMax: ext.lonMax + TILE_PAD * dx, latMin: ext.latMin - TILE_PAD * dy, latMax: ext.latMax + TILE_PAD * dy,
+        },
+        parent,
+        vectors,
+      );
+      tileIndex.push({ id, tier: T.id, i0, i1, j0, j1, ...ext, levels: res.levels });
+      fs.writeFileSync(path.join(CACHE, 'masks', `${id}.bin`), Buffer.from(res.mask.buffer));
+      maskIndex.push({ id, ...ext, W: res.w, H: res.h });
+      console.log(`  ${id}: ${res.w}×${res.h}, ${res.levels.length} level(s) · ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    }
+}
+if (ONLY) {
+  console.log('\nONLY set: wrote those tiles, left the indexes alone.');
+  process.exit(0);
+}
+fs.writeFileSync(path.join(CACHE, 'masks', 'index.json'), JSON.stringify(maskIndex));
+tiles.clear();
+
 // Land mask of the world tier, for the borders bake.
 const m = baked[0].mask;
 fs.writeFileSync(path.join(CACHE, 'mask-A.bin'), Buffer.from(m.water.buffer));
@@ -577,7 +734,8 @@ fs.writeFileSync(
   JSON.stringify({
     attribution: 'Elevation: Mapzen Terrain Tiles on AWS (SRTM, GMTED2010, ETOPO1 and others). Lakes & rivers: Natural Earth.',
     haze: '#e7e2d4',
-    tiers: baked.map((b) => ({ ...b.meta, color: `${b.meta.id}.jpg`, heights: `${b.meta.id}.png` })),
+    tiers: baked.map((b, k) => ({ ...b.meta, color: TIERS[k].tiled ? null : `${b.meta.id}.jpg`, heights: `${b.meta.id}.png` })),
+    tiles: tileIndex,
   }, null, 1),
 );
 console.log('\nDone →', path.relative(ROOT, OUT));

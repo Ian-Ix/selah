@@ -1,12 +1,4 @@
 {
- "extent": {
-  "lonMin": -16,
-  "lonMax": 78,
-  "latMin": 4,
-  "latMax": 62
- },
- "width": 2561,
- "height": 1580,
  "snapshots": [
   {
    "id": "bc2000",

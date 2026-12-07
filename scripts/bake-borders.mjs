@@ -1,15 +1,17 @@
 // Bakes the hand-drawn political maps in borders-src.mjs into what the atlas draws:
-//   public/borders/<id>.png   fill colours over the world-tier extent (alpha = claimed land)
-//   public/borders/<id>.json  polities with label anchors, and smoothed border polylines
-//   public/borders/index.json the snapshot list, extent and era → snapshot map
-// Polities are clipped to land using the world tier's water mask, so run bake-terrain.mjs first.
+//   public/borders/<id>.json  polities (outlines for the fill, label anchors) and border lines
+//   public/borders/index.json the snapshot list and era → snapshot map
+// Border lines keep the straight edges of the drawn outlines: each polity's visible area is
+// worked out with polygon boolean operations (later polities cover earlier ones), and its edges
+// are kept where they cross land, cut at the coast using the terrain bake's water masks.
+// Run bake-terrain.mjs first.
 //
 //   node scripts/bake-borders.mjs
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PNG } from 'pngjs';
+import pc from 'polygon-clipping';
 import { SNAPSHOTS, ERA_SNAPSHOT } from './borders-src.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -137,71 +139,6 @@ function distanceField(id) {
   return d;
 }
 
-// Border segments along pixel edges where two land pixels belong to different polities,
-// chained into polylines per pair of polities. Vertices are pixel corners.
-function borderLines(id) {
-  const byPair = new Map();
-  const add = (a, b, v0, v1) => {
-    const k = a < b ? a * 256 + b : b * 256 + a;
-    let L = byPair.get(k);
-    if (!L) byPair.set(k, (L = []));
-    L.push(v0, v1);
-  };
-  const W1 = W + 1;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const p = y * W + x;
-      if (water[p]) continue;
-      if (x + 1 < W && !water[p + 1] && id[p + 1] !== id[p]) add(id[p], id[p + 1], y * W1 + x + 1, (y + 1) * W1 + x + 1);
-      if (y + 1 < H && !water[p + W] && id[p + W] !== id[p]) add(id[p], id[p + W], (y + 1) * W1 + x, (y + 1) * W1 + x + 1);
-    }
-  const out = [];
-  for (const [k, segs] of byPair) {
-    const a = (k / 256) | 0, b = k % 256;
-    const adj = new Map();
-    const nSeg = segs.length / 2;
-    for (let i = 0; i < nSeg; i++)
-      for (const v of [segs[2 * i], segs[2 * i + 1]]) {
-        let l = adj.get(v);
-        if (!l) adj.set(v, (l = []));
-        l.push(i);
-      }
-    const used = new Uint8Array(nSeg);
-    const walk = (start) => {
-      const chain = [start];
-      let v = start;
-      for (;;) {
-        const next = adj.get(v).find((i) => !used[i]);
-        if (next === undefined) break;
-        used[next] = 1;
-        v = segs[2 * next] === v ? segs[2 * next + 1] : segs[2 * next];
-        chain.push(v);
-      }
-      return chain;
-    };
-    // Open chains start at loose ends; whatever remains is closed loops.
-    for (const [v, l] of adj) if (l.length % 2 === 1 && l.some((i) => !used[i])) out.push({ a, b, chain: walk(v) });
-    for (let i = 0; i < nSeg; i++) if (!used[i]) out.push({ a, b, chain: walk(segs[2 * i]) });
-  }
-  return out.map(({ a, b, chain }) => ({ a, b, pts: chain.map((v) => [v % W1, (v / W1) | 0]) }));
-}
-
-function chaikin(pts, iterations) {
-  const closed = pts.length > 3 && pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1];
-  for (let it = 0; it < iterations; it++) {
-    const next = closed ? [] : [pts[0]];
-    const n = pts.length - 1;
-    for (let i = 0; i < n; i++) {
-      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
-      next.push([0.75 * x0 + 0.25 * x1, 0.75 * y0 + 0.25 * y1], [0.25 * x0 + 0.75 * x1, 0.25 * y0 + 0.75 * y1]);
-    }
-    if (closed) next.push(next[0]);
-    else next.push(pts[n]);
-    pts = next;
-  }
-  return pts;
-}
-
 function rdp(pts, eps) {
   if (pts.length < 3) return pts;
   const keep = new Uint8Array(pts.length);
@@ -222,9 +159,112 @@ function rdp(pts, eps) {
   return pts.filter((_, i) => keep[i]);
 }
 
-const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 const r3 = (v) => Math.round(v * 1000) / 1000;
+const r4 = (v) => Math.round(v * 10000) / 10000;
 const toLon = (x) => ext.lonMin + x * dLon, toLat = (y) => ext.latMax - y * dLat;
+
+/* ------------------------------------------------------------------ land test */
+
+// The terrain bake's water masks, finest first: Israel tiles (~140 m), Bible-lands tiles (~300 m),
+// then the world (~4 km). Lines are cut where the drawn coast is, so they meet it exactly.
+const fine = JSON.parse(fs.readFileSync(path.join(CACHE, 'masks', 'index.json'), 'utf8'))
+  .map((m) => ({ ...m, data: new Uint8Array(fs.readFileSync(path.join(CACHE, 'masks', `${m.id}.bin`))) }))
+  .sort((a, b) => (a.lonMax - a.lonMin) / a.W - (b.lonMax - b.lonMin) / b.W);
+function landAt(lon, lat) {
+  for (const m of fine)
+    if (lon >= m.lonMin && lon < m.lonMax && lat > m.latMin && lat <= m.latMax) {
+      const x = Math.floor(((lon - m.lonMin) / (m.lonMax - m.lonMin)) * m.W), y = Math.floor(((m.latMax - lat) / (m.latMax - m.latMin)) * m.H);
+      return m.data[Math.min(m.H - 1, y) * m.W + Math.min(m.W - 1, x)] === 0;
+    }
+  const x = Math.floor((lon - ext.lonMin) / dLon), y = Math.floor((ext.latMax - lat) / dLat);
+  if (x < 0 || y < 0 || x >= W || y >= H) return false;
+  return water[y * W + x] === 0;
+}
+/** Sampling step along a border (degrees): finer where the coast is known more finely. */
+function stepAt(lon, lat) {
+  for (const m of fine) if (lon >= m.lonMin && lon < m.lonMax && lat > m.latMin && lat <= m.latMax) return ((m.lonMax - m.lonMin) / m.W) * 0.75;
+  return dLon * 0.5;
+}
+
+/* ------------------------------------------------------------------ vector borders */
+
+const closeRing = (r) => (r[0][0] === r.at(-1)[0] && r[0][1] === r.at(-1)[1] ? r : [...r, r[0]]);
+
+function inRing(x, y, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const inMulti = (x, y, mp) => mp.some((poly) => inRing(x, y, poly[0]) && !poly.slice(1).some((h) => inRing(x, y, h)));
+
+/**
+ * Border polylines for one snapshot. Each polity's visible area is its outline minus everything
+ * painted after it; every edge of that area is walked in small steps and kept where it runs over
+ * land. A shared edge is emitted once, by the polity painted later, and tagged with the pair.
+ */
+function vectorLines(pols) {
+  const shapes = pols.map((pl) => pc.union(...pl.polys.map((r) => [closeRing(r)])));
+  const bbox = shapes.map((mp) => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const poly of mp) for (const [x, y] of poly[0]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    return [x0, x1, y0, y1];
+  });
+  const topAt = (x, y) => {
+    for (let j = shapes.length - 1; j >= 0; j--) {
+      const b = bbox[j];
+      if (x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inMulti(x, y, shapes[j])) return j;
+    }
+    return -1;
+  };
+  const kindOf = (a, b) => {
+    const A = pols[a], B = pols[b];
+    if (A && B && A.group && A.group === B.group) return 'province';
+    if (A && B && (A.vassalOf === B.key || B.vassalOf === A.key)) return 'vassal';
+    return 'border';
+  };
+
+  const out = [];
+  shapes.forEach((shape, i) => {
+    const later = shapes.slice(i + 1).filter((s) => s.length);
+    const visible = later.length ? pc.difference(shape, ...later) : shape;
+    for (const poly of visible)
+      for (const ring of poly) {
+        let cur = null; // the polyline being built: { other, pts }
+        const flush = () => {
+          if (cur && cur.len > 0.02) {
+            const pts = rdp(cur.pts, 1e-6);
+            out.push({ a: i, b: cur.other, kind: kindOf(i, cur.other), pts: pts.flatMap(([x, y]) => [r4(x), r4(y)]) });
+          }
+          cur = null;
+        };
+        for (let e = 0; e + 1 < ring.length; e++) {
+          const [ax, ay] = ring[e], [bx, by] = ring[e + 1];
+          const L = Math.hypot(bx - ax, by - ay);
+          if (!L) continue;
+          const n = Math.max(1, Math.ceil(L / stepAt((ax + bx) / 2, (ay + by) / 2)));
+          const nx = -(by - ay) / L, ny = (bx - ax) / L, eps = 0.0008;
+          for (let k = 0; k < n; k++) {
+            const t = (k + 0.5) / n, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
+            const l = topAt(mx + nx * eps, my + ny * eps), r = topAt(mx - nx * eps, my - ny * eps);
+            const other = l === i ? r : r === i ? l : null;
+            const keep = other !== null && other < i && landAt(mx, my);
+            if (!keep) { flush(); continue; }
+            const p0 = [ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n], p1 = [ax + ((bx - ax) * (k + 1)) / n, ay + ((by - ay) * (k + 1)) / n];
+            if (cur && cur.other !== other) flush();
+            if (!cur) cur = { other, pts: [p0], len: 0 };
+            cur.pts.push(p1);
+            cur.len += L / n;
+          }
+        }
+        flush();
+      }
+  });
+  // Unclaimed land is index -1 in the JSON.
+  return out.map((l) => ({ ...l, b: l.b < 0 ? -1 : l.b }));
+}
 
 const index = [];
 for (const snap of SNAPSHOTS) {
@@ -245,42 +285,6 @@ for (const snap of SNAPSHOTS) {
   for (let p = 0; p < N; p++) if (water[p]) id[p] = 0;
   despeckle(id);
 
-  // 2. Fill image: claimed land is opaque; colour bleeds 3 px over water (the runtime masks real
-  //    water by the terrain colour, which is sharper than this grid) and then everywhere at alpha 0,
-  //    so texture filtering never pulls in black.
-  const src = new Int32Array(N).fill(-1); // index of the pixel whose colour this one takes
-  const alpha = new Uint8Array(N);
-  const depth = new Uint8Array(N);
-  let queue = [];
-  for (let p = 0; p < N; p++) if (id[p]) { src[p] = p; alpha[p] = 255; queue.push(p); }
-  for (let pass = 0; queue.length; pass++) {
-    const next = [];
-    for (const p of queue) {
-      const x = p % W, y = (p / W) | 0;
-      for (const [dx, dy] of NB4) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-        const q = ny * W + nx;
-        if (src[q] >= 0) continue;
-        src[q] = src[p];
-        depth[q] = Math.min(255, depth[p] + 1);
-        if (water[q] && alpha[p] && depth[q] <= 3) alpha[q] = 255;
-        next.push(q);
-      }
-    }
-    queue = next;
-  }
-  const colours = pols.map((pl) => hex(pl.color));
-  const png = new PNG({ width: W, height: H });
-  for (let p = 0; p < N; p++) {
-    const c = src[p] >= 0 ? colours[id[src[p]] - 1] : [128, 128, 128];
-    png.data[p * 4] = c[0];
-    png.data[p * 4 + 1] = c[1];
-    png.data[p * 4 + 2] = c[2];
-    png.data[p * 4 + 3] = alpha[p];
-  }
-  fs.writeFileSync(path.join(OUT, `${snap.id}.png`), PNG.sync.write(png, { colorType: 6, deflateLevel: 9 }));
-
   // 3. Label anchors: the most interior point, preferring the core map area.
   const dist = distanceField(id);
   const best = pols.map(() => ({ score: 0, p: -1, d: 0, area: 0 }));
@@ -295,18 +299,8 @@ for (const snap of SNAPSHOTS) {
     if (score > b.score) { b.score = score; b.p = p; b.d = dist[p]; }
   }
 
-  // 4. Border lines between polities (and between a polity and unclaimed land).
-  const raw = borderLines(id);
-  const lines = [];
-  for (const { a, b, pts } of raw) {
-    if (pts.length < 3) continue;
-    const A = pols[a - 1], B = pols[b - 1];
-    let kind = 'border';
-    if (A && B && A.group && A.group === B.group) kind = 'province';
-    else if (A && B && (A.vassalOf === B.key || B.vassalOf === A.key)) kind = 'vassal';
-    const smooth = rdp(chaikin(pts, 3), 0.22);
-    lines.push({ a: a - 1, b: b - 1, kind, pts: smooth.flatMap(([x, y]) => [r3(toLon(x)), r3(toLat(y))]) });
-  }
+  // 4. Border lines, from the outlines themselves.
+  const lines = vectorLines(pols);
 
   const out = {
     id: snap.id, year: snap.year, label: snap.label, title: snap.title, note: snap.note ?? null,
@@ -316,6 +310,7 @@ for (const snap of SNAPSHOTS) {
       return {
         key: pl.key, name: pl.name, color: pl.color, note: pl.note ?? null, vassalOf: pl.vassalOf ?? null, group: pl.group ?? null,
         anchor, radius: r3(b.d * dLon), area: b.area,
+        polys: pl.polys.map((ring) => ring.map(([x, y]) => [r3(x), r3(y)])),
       };
     }),
     lines,
@@ -328,6 +323,6 @@ for (const snap of SNAPSHOTS) {
 
 fs.writeFileSync(
   path.join(OUT, 'index.json'),
-  JSON.stringify({ extent: ext, width: W, height: H, snapshots: index, eras: ERA_SNAPSHOT, note: 'Hand-drawn and approximate; many borders were fluid or disputed.' }, null, 1),
+  JSON.stringify({ snapshots: index, eras: ERA_SNAPSHOT, note: 'Hand-drawn and approximate; many borders were fluid or disputed.' }, null, 1),
 );
 console.log('Done →', path.relative(ROOT, OUT));

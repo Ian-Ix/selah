@@ -8,6 +8,7 @@ import { EVENT_BY_ID } from '../data/events';
 import { PERSON_BY_ID } from '../data/people';
 import { heightAt, project } from '../lib/terrain';
 import { loadBorderIndex } from '../lib/borders';
+import { softwareRendering } from '../lib/gpu';
 import { Peek } from '../components/Peek';
 import { Atmosphere, Terrain } from './map/Terrain';
 import { Controls, Director, START_CAMERA } from './map/CameraRig';
@@ -33,6 +34,12 @@ export default function MapView() {
   const [loading, setLoading] = useState(true);
   const [north, setNorth] = useState(0);
   const reg = useMemo(newRegistry, []);
+  const slow = useMemo(softwareRendering, []);
+  const [hintGone, setHintGone] = useState(() => localStorage.getItem('selah.gpuHint') === 'off');
+  const dismissHint = () => {
+    localStorage.setItem('selah.gpuHint', 'off');
+    setHintGone(true);
+  };
 
   const borders = useMap((s) => s.borders);
   const setBorders = useMap((s) => s.setBorders);
@@ -96,18 +103,20 @@ export default function MapView() {
       <Canvas
         className="map-canvas"
         camera={{ position: START_CAMERA.toArray(), fov: 40, near: 0.05, far: 400 }}
-        dpr={[1, 2]}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        // Draw only when something moves; a still map costs nothing.
+        frameloop="demand"
+        dpr={slow ? 1 : [1, 2]}
+        gl={{ antialias: !slow, powerPreference: 'high-performance' }}
         onPointerMissed={() => {
           peek(null);
           showPolity(null);
         }}
       >
         <Atmosphere dark={dark} />
-        <Terrain onLoaded={onLoaded} />
-        <BorderFill />
+        <Terrain onLoaded={onLoaded} maxDetail={slow ? 0 : 9} />
+        <BorderFill scale={slow ? 0.5 : 1} />
         <BorderLines snap={snap} />
-        <Routes ids={routeIds} />
+        <Routes ids={routeIds} animate={!slow} />
         <Controls />
         <Director target={target} northSignal={north} />
         <OverlaySync reg={reg} places={PLACES} dimmed={dimmed} selected={focusPlace} snap={snap} />
@@ -127,6 +136,15 @@ export default function MapView() {
       />
 
       {loading && <div className="map-loading glass">Loading terrain…</div>}
+
+      {slow && !hintGone && (
+        <div className="map-hint glass" role="status">
+          <button className="btl-x" onClick={dismissHint} aria-label="Dismiss">×</button>
+          <b>The map is running without your graphics card.</b> Your browser has hardware acceleration turned off,
+          so the map is drawn in reduced detail. To fix it in Chrome or Edge, open Settings → System, turn on
+          <i> Use graphics acceleration when available</i>, and relaunch the browser.
+        </div>
+      )}
 
       <div className="vhead">
         <h1>Atlas</h1>

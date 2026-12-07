@@ -35,8 +35,10 @@ export interface OverlayRegistry {
   compass: HTMLDivElement | null;
   hover: string | null;
   dirty: boolean;
+  /** Asks the canvas for a frame (it only draws on demand). */
+  invalidate: () => void;
 }
-export const newRegistry = (): OverlayRegistry => ({ places: new Map(), polities: new Map(), compass: null, hover: null, dirty: true });
+export const newRegistry = (): OverlayRegistry => ({ places: new Map(), polities: new Map(), compass: null, hover: null, dirty: true, invalidate: () => {} });
 
 /* ------------------------------------------------------------------ DOM layer */
 
@@ -68,6 +70,7 @@ export function OverlayLayer({
     reg.hover = id;
     mark(id, true);
     reg.dirty = true;
+    reg.invalidate();
   };
   const entry = (id: string) => {
     let e = reg.places.get(id);
@@ -83,6 +86,7 @@ export function OverlayLayer({
     document.fonts?.ready.then(() => {
       reg.places.forEach((p) => (p.w = 0));
       reg.dirty = true;
+      reg.invalidate();
     });
   }, [reg]);
 
@@ -175,7 +179,8 @@ export function OverlaySync({
   selected: string | null;
   snap: Snapshot | null;
 }) {
-  const { camera, size, controls } = useThree() as unknown as {
+  const { camera, size, controls, invalidate } = useThree() as unknown as {
+    invalidate: () => void;
     camera: THREE.PerspectiveCamera;
     size: { width: number; height: number };
     controls: { target: THREE.Vector3 } | null;
@@ -187,8 +192,10 @@ export function OverlaySync({
   const tmp2 = useMemo(() => new THREE.Vector3(), []);
 
   useEffect(() => {
+    reg.invalidate = invalidate;
     reg.dirty = true;
-  }, [reg, places, selected, snap, dimmed]);
+    invalidate();
+  }, [reg, places, selected, snap, dimmed, invalidate]);
 
   useFrame(() => {
     // Compass: the direction of north on screen at the centre of view.

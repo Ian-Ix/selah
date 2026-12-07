@@ -26,13 +26,34 @@ export interface TierMeta {
   rows: number;
   width: number;
   height: number;
-  color: string;
+  /** Colour texture, or null when the tier is drawn as tiles. */
+  color: string | null;
   heights: string;
+}
+export interface TileLevel {
+  file: string;
+  w: number;
+  h: number;
+}
+/** A detail tile: a block of its tier's vertex grid with its own textures, coarsest first. */
+export interface TileMeta {
+  id: string;
+  tier: string;
+  i0: number;
+  i1: number;
+  j0: number;
+  j1: number;
+  lonMin: number;
+  lonMax: number;
+  latMin: number;
+  latMax: number;
+  levels: TileLevel[];
 }
 export interface TerrainIndex {
   attribution: string;
   haze: string;
   tiers: TierMeta[];
+  tiles: TileMeta[];
 }
 export interface Tier {
   meta: TierMeta;
@@ -95,7 +116,7 @@ async function fetchTier(meta: TierMeta): Promise<Tier> {
   return tier;
 }
 
-export const textureUrl = (meta: TierMeta) => base + meta.color;
+export const assetUrl = (file: string) => base + file;
 
 function sampleTier(t: Tier, lon: number, lat: number) {
   const m = t.meta;
@@ -130,8 +151,16 @@ export const setWorldExtent = (e: typeof worldExtent) => void (worldExtent = e);
  * Builds a terrain mesh for a tier. Triangles lying wholly inside `hole` (where a finer tier
  * takes over) are left out, so the tiers never fight over the same ground.
  */
-export function buildGeometry(t: Tier, hole: { lonMin: number; lonMax: number; latMin: number; latMax: number } | null) {
-  const { cols, rows, lonMin, lonMax, latMin, latMax } = t.meta;
+export function buildGeometry(
+  t: Tier,
+  hole: { lonMin: number; lonMax: number; latMin: number; latMax: number } | null,
+  block?: { i0: number; i1: number; j0: number; j1: number },
+) {
+  const { lonMin, lonMax, latMin, latMax } = t.meta;
+  const tc = t.meta.cols, tr = t.meta.rows;
+  // A block of the grid (a tile) or all of it; texture coordinates span the block.
+  const { i0, i1, j0, j1 } = block ?? { i0: 0, i1: tc - 1, j0: 0, j1: tr - 1 };
+  const cols = i1 - i0 + 1, rows = j1 - j0 + 1;
   const n = cols * rows;
   const pos = new Float32Array(n * 3);
   const uv = new Float32Array(n * 2);
@@ -139,13 +168,13 @@ export function buildGeometry(t: Tier, hole: { lonMin: number; lonMax: number; l
   const inHole = new Uint8Array(n);
   const W = worldExtent ?? t.meta;
   for (let j = 0; j < rows; j++) {
-    const lat = latMax - (j * (latMax - latMin)) / (rows - 1);
+    const lat = latMax - ((j + j0) * (latMax - latMin)) / (tr - 1);
     for (let i = 0; i < cols; i++) {
-      const lon = lonMin + (i * (lonMax - lonMin)) / (cols - 1);
+      const lon = lonMin + ((i + i0) * (lonMax - lonMin)) / (tc - 1);
       const k = j * cols + i;
       const [x, z] = project(lon, lat);
       pos[k * 3] = x;
-      pos[k * 3 + 1] = vertexY(t, k);
+      pos[k * 3 + 1] = vertexY(t, (j + j0) * tc + i + i0);
       pos[k * 3 + 2] = z;
       uv[k * 2] = i / (cols - 1);
       uv[k * 2 + 1] = 1 - j / (rows - 1);

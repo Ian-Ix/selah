@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import type { Line2, LineSegments2 } from 'three-stdlib';
-import { borderUniforms, loadBorderIndex, loadFill, loadSnapshot, type Snapshot } from '../../lib/borders';
-import { heightAt, project } from '../../lib/terrain';
+import { borderUniforms, disposeFill, loadBorderIndex, loadSnapshot, makeFill, setFillExtents, type Fill, type FillLayout, type Snapshot } from '../../lib/borders';
+import { heightAt, loadIndex, project } from '../../lib/terrain';
 import { useMap, useTerrainVersion } from './state';
 
 // The political overlay. The fill colours live in the terrain shader (two snapshots blended by the
@@ -33,43 +33,95 @@ export function useBorderSnapshot(): Snapshot | null {
 }
 
 /** Drives the fill uniforms: fades the overlay in and out and blends neighbouring snapshots. */
-export function BorderFill() {
+export function BorderFill({ scale = 1 }: { scale?: number }) {
   const on = useMap((s) => s.borders);
   const snapshots = useMap((s) => s.snapshots);
-  const ready = useRef(new Map<string, import('three').Texture>());
-  const [, bump] = useState(0);
+  const invalidate = useThree((s) => s.invalidate);
+  const fills = useRef(new Map<string, { fill: Fill | null; used: number }>());
+  const layout = useRef<FillLayout | null>(null);
 
   useEffect(() => {
-    if (!on || !snapshots.length) return;
-    // All fills are small; fetch them together so scrubbing never waits.
-    for (const s of snapshots)
-      if (!ready.current.has(s.id)) loadFill(s.id).then((t) => { ready.current.set(s.id, t); bump((n) => n + 1); });
-  }, [on, snapshots]);
+    loadIndex().then((ix) => {
+      const [w, d, f] = ix.tiers;
+      layout.current = { world: w, detail: d, fine: f, scale };
+      setFillExtents(w, layout.current);
+    });
+    const cache = fills.current;
+    return () => {
+      cache.forEach((c) => c.fill && disposeFill(c.fill));
+      cache.clear();
+    };
+  }, [scale]);
+
+  // Redraw when the timeline moves or the overlay is switched.
+  useEffect(() => useMap.subscribe(() => invalidate()), [invalidate]);
+
+  /** The fill for snapshot i, painting it on first use (and keeping only the last few). */
+  const fillFor = (i: number): Fill | null => {
+    const s = snapshots[i];
+    if (!s || !layout.current) return null;
+    let c = fills.current.get(s.id);
+    if (!c) {
+      const entry = { fill: null as Fill | null, used: performance.now() };
+      fills.current.set(s.id, (c = entry));
+      const L = layout.current;
+      loadSnapshot(s.id).then((snap) => {
+        if (fills.current.get(s.id) !== entry) return;
+        entry.fill = makeFill(snap, L);
+        invalidate();
+      });
+      // Least recently used fills go first; three is enough to scrub between neighbours.
+      if (fills.current.size > 3) {
+        const [oldId, old] = [...fills.current.entries()].sort((a, b) => a[1].used - b[1].used)[0];
+        if (old.fill) disposeFill(old.fill);
+        fills.current.delete(oldId);
+      }
+    }
+    c.used = performance.now();
+    return c.fill;
+  };
 
   useFrame((_, dt) => {
     const st = useMap.getState();
+    let busy = false;
     // Glide the timeline toward a requested stop.
     if (st.goal !== null) {
       const d = st.goal - st.pos;
       const next = Math.abs(d) < 0.004 ? st.goal : st.pos + d * (1 - Math.pow(0.0008, dt));
       useMap.setState({ pos: next, goal: next === st.goal ? null : st.goal });
+      busy = true;
     }
+    const u = borderUniforms;
     const pos = useMap.getState().pos;
     const n = snapshots.length;
-    const lo = Math.max(0, Math.min(n - 1, Math.floor(pos))), hi = Math.min(n - 1, lo + 1);
-    const t0 = n ? ready.current.get(snapshots[lo].id) : undefined;
-    const t1 = n ? ready.current.get(snapshots[hi].id) : undefined;
-    const u = borderUniforms;
-    u.uFill0.value = t0 ?? t1 ?? null;
-    u.uFill1.value = t1 ?? t0 ?? null;
-    u.uFillMix.value = Math.min(1, Math.max(0, pos - lo));
-    const want = on && (t0 || t1) ? 1 : 0;
-    u.uFillAmt.value += (want - u.uFillAmt.value) * (1 - Math.pow(0.002, dt));
-    if (!on && u.uFillAmt.value < 0.002) u.uFillAmt.value = 0;
+    let f0: Fill | null = null, f1: Fill | null = null;
+    if (on && n) {
+      const lo = Math.max(0, Math.min(n - 1, Math.floor(pos))), hi = Math.min(n - 1, lo + 1);
+      f0 = fillFor(lo);
+      f1 = hi === lo ? f0 : fillFor(hi);
+      u.uFillMix.value = Math.min(1, Math.max(0, pos - lo));
+    }
+    const a = f0 ?? f1, b = f1 ?? f0;
+    if (a && b) {
+      u.uW0.value = a.world; u.uW1.value = b.world;
+      u.uD0.value = a.detail; u.uD1.value = b.detail;
+      u.uF0.value = a.fine; u.uF1.value = b.fine;
+    }
+    const want = on && a ? 1 : 0;
+    const before = u.uFillAmt.value;
+    u.uFillAmt.value += (want - before) * (1 - Math.pow(0.002, dt));
+    if (Math.abs(want - u.uFillAmt.value) < 0.002) u.uFillAmt.value = want;
+    if (busy || u.uFillAmt.value !== before) invalidate();
   });
   return null;
 }
 
+/** Spacing for draping a border over the ground: about one terrain grid cell. */
+function drapeStep(lon: number, lat: number) {
+  if (lon > 33.4 && lon < 37.6 && lat > 28.8 && lat < 34.2) return 0.012;
+  if (lon > 8 && lon < 55 && lat > 21 && lat < 47) return 0.03;
+  return 0.08;
+}
 const STYLE = {
   border: { color: '#2a2116', width: 1.7, opacity: 0.72 },
   vassal: { color: '#2a2116', width: 1.2, opacity: 0.5 },
@@ -82,7 +134,7 @@ export function BorderLines({ snap }: { snap: Snapshot | null }) {
   const batches = useMemo(() => {
     if (!snap) return null;
     const out: Record<keyof typeof STYLE, [number, number, number][]> = { border: [], vassal: [], province: [] };
-    const STEP = 0.04;
+
     for (const l of snap.lines) {
       const segs = out[l.kind];
       let prev: [number, number, number] | null = null;
@@ -91,17 +143,17 @@ export function BorderLines({ snap }: { snap: Snapshot | null }) {
         if (prev && i >= 2) {
           // Densify so long straight runs follow the ground instead of cutting through hills.
           const plon = l.pts[i - 2], plat = l.pts[i - 1];
-          const n = Math.max(1, Math.ceil(Math.hypot(lon - plon, lat - plat) / STEP));
+          const n = Math.max(1, Math.ceil(Math.hypot(lon - plon, lat - plat) / drapeStep(lon, lat)));
           for (let k = 1; k <= n; k++) {
             const a = plon + ((lon - plon) * k) / n, b = plat + ((lat - plat) * k) / n;
             const [x, z] = project(a, b);
-            const p: [number, number, number] = [x, Math.max(0, heightAt(a, b)) + 0.012, z];
+            const p: [number, number, number] = [x, Math.max(0, heightAt(a, b)) + 0.006, z];
             segs.push(prev, p);
             prev = p;
           }
         } else {
           const [x, z] = project(lon, lat);
-          prev = [x, Math.max(0, heightAt(lon, lat)) + 0.012, z];
+          prev = [x, Math.max(0, heightAt(lon, lat)) + 0.006, z];
         }
       }
     }
@@ -113,8 +165,10 @@ export function BorderLines({ snap }: { snap: Snapshot | null }) {
   useEffect(() => {
     fade.current = 0;
   }, [batches]);
+  const invalidate = useThree((s) => s.invalidate);
   useFrame((_, dt) => {
-    fade.current = Math.min(1, fade.current + dt * 4);
+    if (fade.current < 1) invalidate();
+    fade.current = Math.min(1, fade.current + Math.min(dt, 0.05) * 4);
     (Object.keys(STYLE) as (keyof typeof STYLE)[]).forEach((k, i) => {
       const m = refs.current[i]?.material;
       if (m) m.opacity = STYLE[k].opacity * fade.current;

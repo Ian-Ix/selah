@@ -55,7 +55,7 @@ export function Controls() {
  * `northSignal` changes. Any drag by the user cancels a flight in progress.
  */
 export function Director({ target, northSignal }: { target: THREE.Vector3 | null; northSignal: number }) {
-  const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: MapControlsImpl | null };
+  const { camera, controls, invalidate } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: MapControlsImpl | null; invalidate: () => void };
   const fly = useRef<{ t: THREE.Vector3; p: THREE.Vector3 } | null>(null);
   const turn = useRef<{ from: number; to: number; start: number } | null>(null);
 
@@ -75,7 +75,8 @@ export function Director({ target, northSignal }: { target: THREE.Vector3 | null
     const off = camera.position.clone().sub(controls.target);
     const dist = Math.min(off.length(), 5.5);
     fly.current = { t: target.clone(), p: target.clone().add(off.setLength(dist)) };
-  }, [target, controls, camera]);
+    invalidate();
+  }, [target, controls, camera, invalidate]);
 
   useEffect(() => {
     if (!northSignal || !controls) return;
@@ -84,10 +85,12 @@ export function Director({ target, northSignal }: { target: THREE.Vector3 | null
     if (Math.abs(az) < 1e-3) return;
     fly.current = null;
     turn.current = { from: az, to: 0, start: performance.now() };
-  }, [northSignal, controls, camera]);
+    invalidate();
+  }, [northSignal, controls, camera, invalidate]);
 
   useFrame((_, dt) => {
     if (!controls) return;
+    if (fly.current || turn.current) invalidate();
     if (fly.current) {
       const k = 1 - Math.pow(0.0025, dt);
       controls.target.lerp(fly.current.t, k);

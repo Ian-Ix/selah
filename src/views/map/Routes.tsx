@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import type { Line2 } from 'three-stdlib';
 import { PLACE_BY_ID, ROUTES } from '../../data/places';
@@ -29,14 +29,17 @@ function routePoints(stops: string[]): [number, number, number][] {
   return out;
 }
 
-function Route({ id }: { id: string }) {
+function Route({ id, animate }: { id: string; animate: boolean }) {
   const route = ROUTES.find((r) => r.id === id)!;
   const version = useTerrainVersion();
   const points = useMemo(() => routePoints(route.stops), [route, version]);
   const dash = useRef<Line2>(null);
+  const invalidate = useThree((s) => s.invalidate);
   useFrame(({ clock }) => {
+    if (!animate) return;
     const m = dash.current?.material;
     if (m) m.dashOffset = -clock.elapsedTime * 0.35;
+    invalidate(); // the map only redraws on demand; flowing dashes keep asking
   });
   return (
     <group>
@@ -46,11 +49,11 @@ function Route({ id }: { id: string }) {
   );
 }
 
-export function Routes({ ids }: { ids: string[] }) {
+export function Routes({ ids, animate = true }: { ids: string[]; animate?: boolean }) {
   return (
     <>
       {ids.map((id) => (
-        <Route key={id} id={id} />
+        <Route key={id} id={id} animate={animate} />
       ))}
     </>
   );

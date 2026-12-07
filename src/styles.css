@@ -352,6 +352,9 @@ select.select {
 :root[data-theme='dark'] .polity-label { color: color-mix(in srgb, var(--pc) 45%, #fff); text-shadow: 0 0 3px rgba(10, 10, 12, 0.95), 0 0 7px rgba(10, 10, 12, 0.8); }
 
 .map-loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; padding: 10px 16px; font-size: 13px; color: var(--ink-2); }
+.map-hint { position: absolute; left: 50%; top: calc(84px + var(--safe-t)); transform: translateX(-50%); z-index: 7; width: min(520px, calc(100% - 140px)); padding: 12px 40px 12px 16px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.map-hint b { color: var(--ink); }
+.map-hint .btl-x { position: absolute; top: 8px; right: 8px; }
 .map-attrib { position: absolute; left: 24px; top: calc(62px + var(--safe-t)); z-index: 3; font-size: 10.5px; color: var(--ink-3); pointer-events: none; }
 
 .compass {
