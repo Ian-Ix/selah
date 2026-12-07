@@ -83,6 +83,8 @@ export default function MapView() {
   }, [focusPlace]);
 
   const dimmed = useCallback((p: Place) => era !== 'all' && !p.eras.includes(era), [era]);
+  // A chosen period shows only its own places (and whichever one is open).
+  const shown = useMemo(() => PLACES.filter((p) => !dimmed(p) || p.id === focusPlace), [dimmed, focusPlace]);
   const routeIds = useMemo(() => (journeys ? ROUTES.filter((r) => era === 'all' || r.era === era).map((r) => r.id) : []), [journeys, era]);
   const onLoaded = useCallback(() => setLoading(false), []);
   const snapshots = useMap((s) => s.snapshots);
@@ -119,12 +121,12 @@ export default function MapView() {
         <Routes ids={routeIds} animate={!slow} />
         <Controls />
         <Director target={target} northSignal={north} />
-        <OverlaySync reg={reg} places={PLACES} dimmed={dimmed} selected={focusPlace} snap={snap} />
+        <OverlaySync reg={reg} places={shown} dimmed={dimmed} selected={focusPlace} snap={snap} />
       </Canvas>
 
       <OverlayLayer
         reg={reg}
-        places={PLACES}
+        places={shown}
         dimmed={dimmed}
         selected={focusPlace}
         snap={snap}

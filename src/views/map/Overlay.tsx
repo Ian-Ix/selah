@@ -187,7 +187,7 @@ export function OverlaySync({
   };
   const lastCam = useRef(new THREE.Matrix4());
   const lastSize = useRef('');
-  const world = useRef<{ v: number; pos: Map<string, THREE.Vector3> }>({ v: -1, pos: new Map() });
+  const world = useRef<{ v: number; places: Place[] | null; pos: Map<string, THREE.Vector3> }>({ v: -1, places: null, pos: new Map() });
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const tmp2 = useMemo(() => new THREE.Vector3(), []);
 
@@ -208,12 +208,12 @@ export function OverlaySync({
 
     const v = terrainVersion();
     const sizeKey = `${size.width}x${size.height}`;
-    if (!reg.dirty && v === world.current.v && sizeKey === lastSize.current && lastCam.current.equals(camera.matrixWorld)) return;
+    if (!reg.dirty && v === world.current.v && places === world.current.places && sizeKey === lastSize.current && lastCam.current.equals(camera.matrixWorld)) return;
     reg.dirty = false;
     lastSize.current = sizeKey;
     lastCam.current.copy(camera.matrixWorld);
-    if (v !== world.current.v) {
-      world.current = { v, pos: new Map() };
+    if (v !== world.current.v || places !== world.current.places) {
+      world.current = { v, places, pos: new Map() };
       for (const p of places) {
         const [x, z] = project(p.lon, p.lat);
         world.current.pos.set(p.id, new THREE.Vector3(x, Math.max(0, heightAt(p.lon, p.lat)), z));
