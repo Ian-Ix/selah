@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import type { Line2, LineSegments2 } from 'three-stdlib';
-import { borderUniforms, disposeFill, loadBorderIndex, loadSnapshot, makeFill, setFillExtents, type Fill, type FillLayout, type Snapshot } from '../../lib/borders';
+import type * as THREE from 'three';
+import { borderUniforms, disposeFill, loadBorderIndex, loadSnapshot, makeFill, makeTribeFill, setFillExtents, type Fill, type FillLayout, type Snapshot } from '../../lib/borders';
+import { TRIBES, TRIBE_EDGES } from '../../data/tribes';
 import { heightAt, loadIndex, project } from '../../lib/terrain';
 import { useMap, useTerrainVersion } from './state';
 
@@ -128,35 +130,105 @@ const STYLE = {
   province: { color: '#5a4a3a', width: 1, opacity: 0.4 },
 } as const;
 
+type P3 = [number, number, number];
+
+/** Appends a polyline ([lon, lat, lon, lat, …]) to `segs` as segments draped over the ground. */
+function drape(pts: number[], segs: P3[], lift = 0.006) {
+  let prev: P3 | null = null;
+  for (let i = 0; i + 1 < pts.length; i += 2) {
+    const lon = pts[i], lat = pts[i + 1];
+    if (prev && i >= 2) {
+      // Densify so long straight runs follow the ground instead of cutting through hills.
+      const plon = pts[i - 2], plat = pts[i - 1];
+      const n = Math.max(1, Math.ceil(Math.hypot(lon - plon, lat - plat) / drapeStep(lon, lat)));
+      for (let k = 1; k <= n; k++) {
+        const a = plon + ((lon - plon) * k) / n, b = plat + ((lat - plat) * k) / n;
+        const [x, z] = project(a, b);
+        const p: P3 = [x, Math.max(0, heightAt(a, b)) + lift, z];
+        segs.push(prev, p);
+        prev = p;
+      }
+    } else {
+      const [x, z] = project(lon, lat);
+      prev = [x, Math.max(0, heightAt(lon, lat)) + lift, z];
+    }
+  }
+}
+
+/**
+ * The tribal allotments of Israel: their colours go into the terrain shader (over the political
+ * fill) and their borders are dashed lines draped over the ground.
+ */
+export function TribeLayer({ scale = 1 }: { scale?: number }) {
+  const on = useMap((s) => s.borders && s.tribes);
+  const version = useTerrainVersion();
+  const invalidate = useThree((s) => s.invalidate);
+  const tex = useRef<THREE.Texture | null>(null);
+
+  useEffect(() => {
+    if (!on || tex.current) return;
+    loadIndex().then((ix) => {
+      const [w, d, f] = ix.tiers;
+      tex.current = makeTribeFill(TRIBES, { world: w, detail: d, fine: f, scale });
+      borderUniforms.uTr.value = tex.current;
+      invalidate();
+    });
+  }, [on, scale, invalidate]);
+  useEffect(
+    () => () => {
+      tex.current?.dispose();
+      tex.current = null;
+      borderUniforms.uTr.value = null;
+      borderUniforms.uTrAmt.value = 0;
+    },
+    [],
+  );
+
+  const segs = useMemo(() => {
+    const out: P3[] = [];
+    for (const [a, b] of TRIBE_EDGES) drape([a[0], a[1], b[0], b[1]], out, 0.007);
+    return out;
+  }, [version]);
+
+  const line = useRef<Line2 | LineSegments2 | null>(null);
+  useFrame((_, dt) => {
+    const u = borderUniforms.uTrAmt;
+    const want = on && tex.current ? 1 : 0;
+    const before = u.value;
+    u.value += (want - before) * (1 - Math.pow(0.002, dt));
+    if (Math.abs(want - u.value) < 0.002) u.value = want;
+    const m = line.current?.material;
+    if (m) {
+      m.opacity = 0.75 * u.value;
+      m.visible = u.value > 0.01;
+    }
+    if (u.value !== before) invalidate();
+  });
+
+  return (
+    <Line
+      ref={(el) => void (line.current = el as Line2 | null)}
+      points={segs}
+      segments
+      color="#3b2a17"
+      lineWidth={1.5}
+      dashed
+      dashSize={0.018}
+      gapSize={0.012}
+      transparent
+      opacity={0}
+      depthWrite={false}
+    />
+  );
+}
+
 /** Border polylines draped over the terrain, batched into one draw per line style. */
 export function BorderLines({ snap }: { snap: Snapshot | null }) {
   const version = useTerrainVersion();
   const batches = useMemo(() => {
     if (!snap) return null;
-    const out: Record<keyof typeof STYLE, [number, number, number][]> = { border: [], vassal: [], province: [] };
-
-    for (const l of snap.lines) {
-      const segs = out[l.kind];
-      let prev: [number, number, number] | null = null;
-      for (let i = 0; i + 1 < l.pts.length; i += 2) {
-        const lon = l.pts[i], lat = l.pts[i + 1];
-        if (prev && i >= 2) {
-          // Densify so long straight runs follow the ground instead of cutting through hills.
-          const plon = l.pts[i - 2], plat = l.pts[i - 1];
-          const n = Math.max(1, Math.ceil(Math.hypot(lon - plon, lat - plat) / drapeStep(lon, lat)));
-          for (let k = 1; k <= n; k++) {
-            const a = plon + ((lon - plon) * k) / n, b = plat + ((lat - plat) * k) / n;
-            const [x, z] = project(a, b);
-            const p: [number, number, number] = [x, Math.max(0, heightAt(a, b)) + 0.006, z];
-            segs.push(prev, p);
-            prev = p;
-          }
-        } else {
-          const [x, z] = project(lon, lat);
-          prev = [x, Math.max(0, heightAt(lon, lat)) + 0.006, z];
-        }
-      }
-    }
+    const out: Record<keyof typeof STYLE, P3[]> = { border: [], vassal: [], province: [] };
+    for (const l of snap.lines) drape(l.pts, out[l.kind]);
     return out;
   }, [snap, version]);
 

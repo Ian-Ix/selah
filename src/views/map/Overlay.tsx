@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Place } from '../../data/places';
-import type { Snapshot } from '../../lib/borders';
+import type { Polity } from '../../lib/borders';
 import { heightAt, project, terrainVersion } from '../../lib/terrain';
 
 // Pins, place names and polity names are plain DOM elements over the canvas, positioned every frame
@@ -22,6 +22,8 @@ interface PlaceEl {
   w: number;
   h: number;
   last: string;
+  /** Which side of the pin the name was last put on. */
+  side?: number;
 }
 interface PolityEl {
   el: HTMLButtonElement;
@@ -40,6 +42,13 @@ export interface OverlayRegistry {
 }
 export const newRegistry = (): OverlayRegistry => ({ places: new Map(), polities: new Map(), compass: null, hover: null, dirty: true, invalidate: () => {} });
 
+/** A named area on the map: a realm of the current political map, or a tribe of Israel. */
+export interface AreaLabel {
+  key: string;
+  polity: Polity;
+  tribe?: boolean;
+}
+
 /* ------------------------------------------------------------------ DOM layer */
 
 export function OverlayLayer({
@@ -47,17 +56,17 @@ export function OverlayLayer({
   places,
   dimmed,
   selected,
-  snap,
+  areas,
   onPlace,
-  onPolity,
+  onArea,
 }: {
   reg: OverlayRegistry;
   places: Place[];
   dimmed: (p: Place) => boolean;
   selected: string | null;
-  snap: Snapshot | null;
+  areas: AreaLabel[];
   onPlace: (id: string) => void;
-  onPolity: (index: number) => void;
+  onArea: (a: AreaLabel) => void;
 }) {
   const hover = (id: string | null) => () => {
     if (reg.hover === id) return;
@@ -99,20 +108,19 @@ export function OverlayLayer({
         canvas?.dispatchEvent(new WheelEvent('wheel', e.nativeEvent));
       }}
     >
-      {snap?.polities.map((p, i) =>
-        p.anchor ? (
+      {areas.map((a) =>
+        a.polity.anchor ? (
           <button
-            key={`${snap.id}:${i}`}
-            className="polity-label"
-            style={{ ['--pc' as string]: p.color }}
+            key={a.key}
+            className={`polity-label${a.tribe ? ' tribe' : ''}`}
+            style={{ ['--pc' as string]: a.polity.color }}
             ref={(el) => {
-              const k = `${snap.id}:${i}`;
-              if (el) reg.polities.set(k, { el, w: 0, h: 0, last: '' });
-              else reg.polities.delete(k);
+              if (el) reg.polities.set(a.key, { el, w: 0, h: 0, last: '' });
+              else reg.polities.delete(a.key);
             }}
-            onClick={() => onPolity(i)}
+            onClick={() => onArea(a)}
           >
-            {p.name}
+            {a.polity.name}
           </button>
         ) : null,
       )}
@@ -171,13 +179,13 @@ export function OverlaySync({
   places,
   dimmed,
   selected,
-  snap,
+  areas,
 }: {
   reg: OverlayRegistry;
   places: Place[];
   dimmed: (p: Place) => boolean;
   selected: string | null;
-  snap: Snapshot | null;
+  areas: AreaLabel[];
 }) {
   const { camera, size, controls, invalidate } = useThree() as unknown as {
     invalidate: () => void;
@@ -195,9 +203,13 @@ export function OverlaySync({
     reg.invalidate = invalidate;
     reg.dirty = true;
     invalidate();
-  }, [reg, places, selected, snap, dimmed, invalidate]);
+  }, [reg, places, selected, areas, dimmed, invalidate]);
 
   useFrame(() => {
+    // The controls have just moved the camera, but three only recomputes its matrices when it
+    // renders, after this. Without this the overlay would use the previous frame's view, and after
+    // a turn the pins would be left one frame behind, off their places.
+    camera.updateMatrixWorld();
     // Compass: the direction of north on screen at the centre of view.
     if (reg.compass && controls) {
       tmp.copy(controls.target).project(camera);
@@ -228,7 +240,7 @@ export function OverlaySync({
     };
 
     // Order of importance: selected, hovered, major, polities, the rest; out-of-period places last.
-    type Item = { kind: 'place'; p: Place; pri: number } | { kind: 'polity'; key: string; i: number; pri: number };
+    type Item = { kind: 'place'; p: Place; pri: number } | { kind: 'polity'; key: string; pl: Polity; pri: number };
     const items: Item[] = [];
     const RANK_PRI = [0, 15, 25];
     for (const p of places) {
@@ -237,9 +249,10 @@ export function OverlaySync({
       if (p.id === selected) pri = -10;
       items.push({ kind: 'place', p, pri });
     }
-    snap?.polities.forEach((pl, i) => {
-      if (pl.anchor) items.push({ kind: 'polity', key: `${snap.id}:${i}`, i, pri: 6 + 3 / (1 + pl.area / 5000) });
-    });
+    for (const a of areas) {
+      const pl = a.polity;
+      if (pl.anchor) items.push({ kind: 'polity', key: a.key, pl, pri: (a.tribe ? 5 : 6) + 3 / (1 + pl.area / 5000) });
+    }
     items.sort((a, b) => a.pri - b.pri);
 
     // Pins first: crowded lesser pins shrink to dots.
@@ -252,7 +265,8 @@ export function OverlaySync({
       const s = toScreen(world.current.pos.get(it.p.id)!);
       if (!s) continue;
       screen.set(it.p.id, s);
-      const crowded = it.pri > -5 && pinRects.some((r) => Math.abs((r[0] + r[2]) / 2 - s[0]) < 14 && Math.abs(r[3] - s[1]) < 14);
+      // Distance, not a box, so turning the map does not change which pins count as crowded.
+      const crowded = it.pri > -5 && pinRects.some((r) => Math.hypot((r[0] + r[2]) / 2 - s[0], r[3] - s[1]) < 15);
       if (!crowded) {
         full.add(it.p.id);
         pinRects.push([s[0] - 10, s[1] - 30, s[0] + 10, s[1]]);
@@ -291,13 +305,18 @@ export function OverlaySync({
             [-w / 2, -top - h],
             [-w / 2, 3],
           ];
+          // A name keeps the side it had while that side stays free, so turning the map does not
+          // make names hop around their pins.
+          const first = el.side ?? 0;
           for (let c = 0; c < cands.length * 2; c++) {
-            const [ox, oy] = cands[c % cands.length];
+            const side = (first + c) % cands.length;
+            const [ox, oy] = cands[side];
             const r: Rect = [s[0] + ox, s[1] + oy, s[0] + ox + w, s[1] + oy + h];
             if (fits(r, it.p.id, c < cands.length) || it.pri === -10) {
               labels.push(r);
               state = 'on';
               [dx, dy] = [ox, oy];
+              el.side = side;
               break;
             }
           }
@@ -320,7 +339,7 @@ export function OverlaySync({
         if (state.startsWith('on')) el.label.style.transform = `translate(${dx}px, ${dy}px)`;
       } else {
         const el = reg.polities.get(it.key);
-        const pl = snap!.polities[it.i];
+        const pl = it.pl;
         if (!el || !pl.anchor) continue;
         const [x, z] = project(pl.anchor[0], pl.anchor[1]);
         tmp2.set(x, Math.max(0, heightAt(pl.anchor[0], pl.anchor[1])), z);

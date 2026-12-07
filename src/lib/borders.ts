@@ -73,7 +73,7 @@ export interface Fill {
   fine: THREE.Texture;
 }
 
-function paint(snap: Snapshot, e: Extent, degPerPx: number) {
+function paint(snap: { polities: Polity[] }, e: Extent, degPerPx: number) {
   const w = Math.min(4096, Math.round((e.lonMax - e.lonMin) / degPerPx));
   const h = Math.min(4096, Math.round((e.latMax - e.latMin) / degPerPx));
   const c = document.createElement('canvas');
@@ -107,6 +107,9 @@ export function makeFill(snap: Snapshot, L: FillLayout): Fill {
 }
 export const disposeFill = (f: Fill) => [f.world, f.detail, f.fine].forEach((t) => t.dispose());
 
+/** The tribal allotments, painted over the Israel extent only (they all lie inside it). */
+export const makeTribeFill = (tribes: Polity[], L: FillLayout) => paint({ polities: tribes }, L.fine, 0.0035 / L.scale);
+
 /* ------------------------------------------------------------------ shader */
 
 /** Shared uniforms injected into every terrain material. Extents are in world-tier UV space. */
@@ -122,6 +125,9 @@ export const borderUniforms = {
   uExtF: { value: new THREE.Vector4(0, 0, 1, 1) },
   uFillMix: { value: 0 },
   uFillAmt: { value: 0 },
+  /** Tribal allotments over the Israel extent, and how strongly they show. */
+  uTr: { value: null as THREE.Texture | null },
+  uTrAmt: { value: 0 },
   uDim: { value: 1 },
 };
 
@@ -150,10 +156,11 @@ export function patchTerrainMaterial(m: THREE.MeshBasicMaterial) {
       .replace(
         '#include <common>',
         `#include <common>
-uniform sampler2D uW0, uW1, uD0, uD1, uF0, uF1;
+uniform sampler2D uW0, uW1, uD0, uD1, uF0, uF1, uTr;
 uniform vec4 uExtW, uExtD, uExtF;
 uniform float uFillMix;
 uniform float uFillAmt;
+uniform float uTrAmt;
 uniform float uDim;
 varying vec2 vUvW;
 vec2 inExt(vec4 e) { return (vUvW - e.xy) / (e.zw - e.xy); }
@@ -162,6 +169,14 @@ bool inside(vec2 p) { return p.x > 0.001 && p.y > 0.001 && p.x < 0.999 && p.y < 
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+// Keep water clear: the terrain texture knows the coast far better than the outlines do.
+float wet = smoothstep(0.035, 0.11, diffuseColor.b - diffuseColor.r);
+// Where a tribe is shown, its colour takes the place of the realm's.
+vec4 tr = vec4(0.0);
+if (uTrAmt > 0.001) {
+  vec2 pt = inExt(uExtF);
+  if (inside(pt)) tr = texture2D(uTr, pt);
+}
 if (uFillAmt > 0.001) {
   // The fill is premultiplied; take the finest layer that covers this point.
   vec4 f;
@@ -169,13 +184,15 @@ if (uFillAmt > 0.001) {
   if (inside(pf)) f = mix(texture2D(uF0, pf), texture2D(uF1, pf), uFillMix);
   else if (inside(pd)) f = mix(texture2D(uD0, pd), texture2D(uD1, pd), uFillMix);
   else { vec2 pw = inExt(uExtW); f = mix(texture2D(uW0, pw), texture2D(uW1, pw), uFillMix); }
-  // Keep water clear: the terrain texture knows the coast far better than the outlines do.
-  float wet = smoothstep(0.035, 0.11, diffuseColor.b - diffuseColor.r);
-  float k = 0.42 * (1.0 - wet) * uFillAmt;
+  float k = 0.42 * (1.0 - wet) * uFillAmt * (1.0 - tr.a * uTrAmt);
   diffuseColor.rgb = diffuseColor.rgb * (1.0 - f.a * k) + f.rgb * k;
+}
+if (tr.a > 0.0) {
+  float k = 0.46 * (1.0 - wet) * uTrAmt;
+  diffuseColor.rgb = diffuseColor.rgb * (1.0 - tr.a * k) + tr.rgb * k;
 }
 diffuseColor.rgb *= uDim;`,
       );
   };
-  m.customProgramCacheKey = () => 'terrain-borders-v2';
+  m.customProgramCacheKey = () => 'terrain-borders-v3';
 }

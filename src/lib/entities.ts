@@ -1,5 +1,5 @@
 import { EVENTS } from '../data/events';
-import { PEOPLE, PERSON_BY_ID, RELATIONS, REL_COLORS, REL_TYPES, relLabel } from '../data/people';
+import { PEOPLE, PERSON_BY_ID, RELATIONS, REL_COLORS, REL_TYPES, relLabel, type RelCategory } from '../data/people';
 import { PLACE_BY_ID } from '../data/places';
 import { ERA_BY_ID } from '../data/eras';
 import { formatYear } from '../data/books';
@@ -22,6 +22,7 @@ export interface RelView {
   dir: 'out' | 'in';
   label: string;
   color: string;
+  cat: RelCategory;
   ref?: string;
 }
 
@@ -30,6 +31,8 @@ const INVERSE: Record<string, string> = {
   ancestor: 'descendant of',
   disciple: 'teacher of',
   succeeded: 'succeeded by',
+  prophesied: 'foretold by',
+  foreshadowed: 'foreshadowed by',
 };
 
 const SYMMETRIC = new Set(['spouse', 'sibling', 'friend', 'companion']);
@@ -37,12 +40,13 @@ const SYMMETRIC = new Set(['spouse', 'sibling', 'friend', 'companion']);
 export function relationsOf(personId: string): RelView[] {
   const out: RelView[] = [];
   for (const r of RELATIONS) {
-    const color = REL_COLORS[REL_TYPES[r.type].category];
-    if (r.from === personId) out.push({ otherId: r.to, dir: 'out', label: relLabel(r), color, ref: r.ref });
+    const cat = REL_TYPES[r.type].category;
+    const color = REL_COLORS[cat];
+    if (r.from === personId) out.push({ otherId: r.to, dir: 'out', label: relLabel(r), color, cat, ref: r.ref });
     else if (r.to === personId) {
-      if (SYMMETRIC.has(r.type) && !r.label) out.push({ otherId: r.from, dir: 'out', label: relLabel(r), color, ref: r.ref });
-      else if (INVERSE[r.type] && !r.label) out.push({ otherId: r.from, dir: 'out', label: INVERSE[r.type], color, ref: r.ref });
-      else out.push({ otherId: r.from, dir: 'in', label: relLabel(r), color, ref: r.ref });
+      if (SYMMETRIC.has(r.type) && !r.label) out.push({ otherId: r.from, dir: 'out', label: relLabel(r), color, cat, ref: r.ref });
+      else if (INVERSE[r.type] && !r.label) out.push({ otherId: r.from, dir: 'out', label: INVERSE[r.type], color, cat, ref: r.ref });
+      else out.push({ otherId: r.from, dir: 'in', label: relLabel(r), color, cat, ref: r.ref });
     }
   }
   return out;

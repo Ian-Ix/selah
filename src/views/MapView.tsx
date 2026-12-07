@@ -13,8 +13,9 @@ import { Peek } from '../components/Peek';
 import { Atmosphere, Terrain } from './map/Terrain';
 import { Controls, Director, START_CAMERA } from './map/CameraRig';
 import { Routes } from './map/Routes';
-import { BorderFill, BorderLines, useBorderSnapshot } from './map/Borders';
-import { newRegistry, OverlayLayer, OverlaySync } from './map/Overlay';
+import { BorderFill, BorderLines, TribeLayer, useBorderSnapshot } from './map/Borders';
+import { newRegistry, OverlayLayer, OverlaySync, type AreaLabel } from './map/Overlay';
+import { TRIBES, TRIBES_PERIOD } from '../data/tribes';
 import { BorderTimeline } from './map/Timeline';
 import { useMap } from './map/state';
 
@@ -89,8 +90,15 @@ export default function MapView() {
   const onLoaded = useCallback(() => setLoading(false), []);
   const snapshots = useMap((s) => s.snapshots);
   const onSettle = useCallback((i: number) => setEra(SNAPSHOT_ERA[snapshots[i]?.id] ?? 'all'), [snapshots]);
-  const onPolity = useCallback(
-    (i: number) => snap && showPolity({ ...snap.polities[i], period: `${snap.label} · ${snap.title}` }),
+  // Named areas: the realms of the political map, and the tribes of Israel when they are on.
+  const tribes = useMap((s) => s.borders && s.tribes);
+  const areas = useMemo<AreaLabel[]>(() => {
+    const out: AreaLabel[] = snap ? snap.polities.map((polity, i) => ({ key: `${snap.id}:${i}`, polity })) : [];
+    if (tribes) for (const t of TRIBES) out.push({ key: t.key, polity: t, tribe: true });
+    return out;
+  }, [snap, tribes]);
+  const onArea = useCallback(
+    (a: AreaLabel) => showPolity({ ...a.polity, period: a.tribe ? TRIBES_PERIOD : snap ? `${snap.label} · ${snap.title}` : '' }),
     [snap, showPolity],
   );
   const toggleBorders = () => {
@@ -118,10 +126,11 @@ export default function MapView() {
         <Terrain onLoaded={onLoaded} maxDetail={slow ? 0 : 9} />
         <BorderFill scale={slow ? 0.5 : 1} />
         <BorderLines snap={snap} />
+        <TribeLayer scale={slow ? 0.5 : 1} />
         <Routes ids={routeIds} animate={!slow} />
         <Controls />
         <Director target={target} northSignal={north} />
-        <OverlaySync reg={reg} places={shown} dimmed={dimmed} selected={focusPlace} snap={snap} />
+        <OverlaySync reg={reg} places={shown} dimmed={dimmed} selected={focusPlace} areas={areas} />
       </Canvas>
 
       <OverlayLayer
@@ -129,12 +138,12 @@ export default function MapView() {
         places={shown}
         dimmed={dimmed}
         selected={focusPlace}
-        snap={snap}
+        areas={areas}
         onPlace={(id) => {
           showPolity(null);
           peek({ kind: 'place', id });
         }}
-        onPolity={onPolity}
+        onArea={onArea}
       />
 
       {loading && <div className="map-loading glass">Loading terrain…</div>}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { scaleLinear } from 'd3-scale';
 import { select } from 'd3-selection';
-import { zoom as d3zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
+import { zoom as d3zoom, zoomIdentity, zoomTransform, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
 import { useStore } from '../store';
 import { BOOKS, BOOK_BY_ID, GENRE_COLORS, formatYear, type Book } from '../data/books';
 import { EVENTS, EVENT_BY_ID } from '../data/events';
@@ -12,6 +12,20 @@ import { Peek } from '../components/Peek';
 const DOMAIN: [number, number] = [-2250, 130];
 const ROW = 17;
 const PAD_L = 16;
+const MAX_K = 120;
+/** Height of a section's title strip, and the space between sections. */
+const HEAD = 28;
+const GAP = 20;
+/** The three sections, each with its own accent so they read apart at a glance. */
+const SECTIONS = {
+  events: { title: 'Events', sub: 'what happened, and when', color: '#b0702a' },
+  span: { title: 'Narrated period', sub: 'the years each book describes', color: '#3f7cc0' },
+  written: { title: 'Authorship', sub: 'when each book was written', color: '#7a58b0' },
+} as const;
+
+/** A rectangle with only its top corners rounded. */
+const topRounded = (x: number, y: number, w: number, h: number, r: number) =>
+  `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
 
 function useSize(ref: React.RefObject<HTMLElement>) {
   const [s, setS] = useState({ w: 1000, h: 700 });
@@ -67,37 +81,71 @@ export default function TimelineView() {
   const x = useMemo(() => t.rescaleX(base), [t, base]);
 
   useEffect(() => {
-    if (!svgRef.current) return;
+    const svg = svgRef.current;
+    if (!svg) return;
     const z = d3zoom<SVGSVGElement, unknown>()
-      .scaleExtent([1, 120])
+      .scaleExtent([1, MAX_K])
       .translateExtent([[0, 0], [Math.max(400, w), h]])
       .extent([[0, 0], [Math.max(400, w), h]])
-      .filter((e) => !(e.type === 'dblclick'))
+      // Dragging pans; the wheel moves through time (below). A trackpad pinch arrives as a wheel
+      // event with ctrlKey set, and still zooms.
+      .filter((e) => e.type !== 'dblclick' && (e.type !== 'wheel' || e.ctrlKey))
       .on('zoom', (e) => setT(e.transform));
     zoomRef.current = z;
-    select(svgRef.current).call(z);
+    select(svg).call(z);
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1;
+      // Shift + wheel scrolls the lanes up and down when they do not fit.
+      if (e.shiftKey && wrap.current) {
+        wrap.current.scrollTop += (e.deltaY || e.deltaX) * unit;
+        return;
+      }
+      const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
+      // Down (or right) moves forward in time.
+      z.translateBy(select(svg), -d / zoomTransform(svg).k, 0);
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
     return () => {
-      select(svgRef.current!).on('.zoom', null);
+      svg.removeEventListener('wheel', onWheel);
+      select(svg).on('.zoom', null);
     };
   }, [w, h]);
 
-  // Smoothly zoom to a year range.
-  const zoomTo = (a: number, b: number) => {
-    if (!svgRef.current || !zoomRef.current) return;
-    const W = Math.max(400, w);
-    const k = Math.min(120, Math.max(1, (W - 2 * PAD_L) / Math.abs(base(b) - base(a)) / 1.6));
-    const mid = base((a + b) / 2);
-    const goal = zoomIdentity.translate(W / 2 - mid * k, 0).scale(k);
-    const start = t;
+  /** Glides the view to a transform. */
+  const animateTo = (goal: ZoomTransform) => {
+    const svg = svgRef.current;
+    if (!svg || !zoomRef.current) return;
+    const start = zoomTransform(svg);
     const t0 = performance.now();
     const step = (now: number) => {
-      const p = Math.min(1, (now - t0) / 700);
+      const p = Math.min(1, (now - t0) / 600);
       const e = 1 - Math.pow(1 - p, 3);
       const cur = zoomIdentity.translate(start.x + (goal.x - start.x) * e, 0).scale(start.k + (goal.k - start.k) * e);
-      select(svgRef.current!).call(zoomRef.current!.transform, cur);
+      select(svg).call(zoomRef.current!.transform, cur);
       if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
+  };
+
+  // Smoothly zoom to a year range.
+  const zoomTo = (a: number, b: number) => {
+    const W = Math.max(400, w);
+    const k = Math.min(MAX_K, Math.max(1, (W - 2 * PAD_L) / Math.abs(base(b) - base(a)) / 1.6));
+    const mid = base((a + b) / 2);
+    animateTo(zoomIdentity.translate(W / 2 - mid * k, 0).scale(k));
+  };
+
+  /** Zooms in (f > 1) or out about the middle of the view, keeping the year there in place. */
+  const zoomBy = (f: number) => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const cur = zoomTransform(svg);
+    const k = Math.min(MAX_K, Math.max(1, cur.k * f));
+    const cx = Math.max(400, w) / 2;
+    animateTo(zoomIdentity.translate(cx - ((cx - cur.x) * k) / cur.k, 0).scale(k));
   };
 
   useEffect(() => {
@@ -128,13 +176,36 @@ export default function TimelineView() {
   const wrBooks = [...BOOKS].sort((a, b) => a[mode][0] - b[mode][0]);
   const wrRows = pack(wrBooks, (b) => [x(b[mode][0]), Math.max(x(b[mode][1]), x(b[mode][0]) + 4)]);
 
+  // The sections stack top to bottom, each a panel with a title strip over its content.
   const TOP = w < 900 ? 190 : 150;
-  const evH = lanes.events ? evRowCount * 24 + 36 : 0;
-  const spanY = TOP + evH + 34;
-  const spanH = lanes.span ? (Math.max(...spanRows) + 1) * ROW : 0;
-  const wrY = spanY + spanH + (lanes.span ? 58 : 0);
-  const wrH = lanes.written ? (Math.max(...wrRows) + 1) * ROW : 0;
-  const totalH = Math.max(h, wrY + wrH + 110);
+  const evTop = TOP - 4;
+  const evBase = evTop + HEAD + 10; // the line the event dots hang from
+  const evEnd = lanes.events ? evBase + evRowCount * 24 - 4 : evTop - GAP;
+  const spanTop = evEnd + GAP;
+  const spanY = spanTop + HEAD + 8;
+  const spanH = (Math.max(...spanRows) + 1) * ROW;
+  const spanEnd = lanes.span ? spanY + spanH + 4 : spanTop - GAP;
+  const wrTop = spanEnd + GAP;
+  const wrY = wrTop + HEAD + 8;
+  const wrH = (Math.max(...wrRows) + 1) * ROW;
+  const wrEnd = wrY + wrH + 4;
+  const totalH = Math.max(h, (lanes.written ? wrEnd : wrTop) + 90);
+  const W = Math.max(400, w);
+
+  const section = (key: keyof typeof SECTIONS, y0: number, y1: number, sub: string = SECTIONS[key].sub) => {
+    const s = SECTIONS[key];
+    return (
+      <g key={`sec-${key}`} pointerEvents="none">
+        <rect x={6} y={y0} width={W - 12} height={y1 - y0} rx={12} fill="var(--panel-solid)" fillOpacity={0.5} stroke={s.color} strokeOpacity={0.4} />
+        <path d={topRounded(6.5, y0 + 0.5, W - 13, HEAD, 11.5)} fill={s.color} fillOpacity={0.14} />
+        <line x1={6.5} x2={W - 6.5} y1={y0 + HEAD} y2={y0 + HEAD} stroke={s.color} strokeOpacity={0.35} />
+        <text x={20} y={y0 + 19} fontSize={13} style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3, strokeOpacity: 0.6 }}>
+          <tspan fontWeight={700} fill={s.color}>{s.title}</tspan>
+          <tspan dx={10} fontWeight={500} fill="var(--ink-3)">{sub}</tspan>
+        </text>
+      </g>
+    );
+  };
 
   const ticks = niceTicks(x.invert(0), x.invert(w), w);
   const activeBook = hoverBook ?? (focus?.kind === 'book' ? focus.id : null);
@@ -157,9 +228,20 @@ export default function TimelineView() {
         onMouseLeave={() => setHoverBook(null)}
         onClick={() => peek({ kind: 'book', id: b.id })}
       >
-        <rect x={x0} y={0} width={x1 - x0} height={ROW - 4} rx={(ROW - 4) / 2} fill={GENRE_COLORS[b.genre]} opacity={kind === 'span' ? 0.55 : 0.9} stroke={on ? 'var(--ink)' : 'none'} strokeWidth={1.2} />
+        {/* Narrated periods are tinted outlines, writing dates solid bars, so the two never look alike. */}
+        <rect
+          x={x0}
+          y={0}
+          width={x1 - x0}
+          height={ROW - 4}
+          rx={(ROW - 4) / 2}
+          fill={GENRE_COLORS[b.genre]}
+          fillOpacity={kind === 'span' ? 0.2 : 0.9}
+          stroke={on ? 'var(--ink)' : kind === 'span' ? GENRE_COLORS[b.genre] : 'none'}
+          strokeWidth={on ? 1.4 : 1.2}
+        />
         {fits ? (
-          <text x={x0 + 8} y={ROW - 8} fontSize={10.5} fontWeight={600} fill="#fff">{label}</text>
+          <text x={x0 + 8} y={ROW - 8} fontSize={10.5} fontWeight={600} fill={kind === 'span' ? 'var(--ink)' : '#fff'}>{label}</text>
         ) : on ? (
           <text x={x1 + 6} y={ROW - 8} fontSize={11} fontWeight={600} fill="var(--ink)">{label}</text>
         ) : null}
@@ -212,6 +294,10 @@ export default function TimelineView() {
             </g>
           );
         })}
+        {/* section panels, under the axis lines and the content */}
+        {lanes.events && section('events', evTop, evEnd)}
+        {lanes.span && section('span', spanTop, spanEnd)}
+        {lanes.written && section('written', wrTop, wrEnd, `${SECTIONS.written.sub} · ${mode === 'trad' ? 'traditional dating' : 'critical scholarship'}`)}
         {/* axis */}
         <g className="axis">
           {ticks.map((y) => (
@@ -227,7 +313,7 @@ export default function TimelineView() {
         {/* events */}
         {lanes.events && (
           <g>
-            <text className="lane-label" x={14} y={TOP + 10}>Events</text>
+            <line x1={6} x2={W - 6} y1={evBase} y2={evBase} stroke={SECTIONS.events.color} strokeOpacity={0.25} />
             {dated.map((e, i) => {
               const px = x(e.year!);
               if (px < -200 || px > w + 50) return null;
@@ -235,11 +321,11 @@ export default function TimelineView() {
               const on = focus?.kind === 'event' && focus.id === e.id;
               const pdim = personEvents && !personEvents.has(e.id);
               const color = ERA_BY_ID[e.era].color;
-              const y = TOP + 26 + Math.max(row, 0) * 24;
+              const y = evBase + 4 + Math.max(row, 0) * 24;
               return (
                 <g key={e.id} style={{ cursor: 'pointer' }} opacity={pdim ? 0.25 : 1} onClick={() => peek({ kind: 'event', id: e.id })}>
-                  {row >= 0 && <line x1={px} x2={px} y1={TOP + 22} y2={y} stroke={color} opacity={0.5} />}
-                  <circle cx={px} cy={row >= 0 ? y : TOP + 22} r={on ? 7 : 5} fill={color} stroke="var(--bg)" strokeWidth={2} />
+                  {row >= 0 && <line x1={px} x2={px} y1={evBase} y2={y} stroke={color} opacity={0.5} />}
+                  <circle cx={px} cy={row >= 0 ? y : evBase} r={on ? 7 : 5} fill={color} stroke="var(--bg)" strokeWidth={2} />
                   {row >= 0 && (
                     <text x={px + 10} y={y + 4} fontSize={12} fontWeight={on ? 700 : 500} fill="var(--ink)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3 }}>
                       {e.title}
@@ -253,20 +339,10 @@ export default function TimelineView() {
         )}
 
         {/* narrated span */}
-        {lanes.span && (
-          <g>
-            <text className="lane-label" x={14} y={spanY - 10}>What each book describes</text>
-            {spanBooks.map((b, i) => bookBar(b, spanRows[i], spanY, b.span!, 'span'))}
-          </g>
-        )}
+        {lanes.span && <g>{spanBooks.map((b, i) => bookBar(b, spanRows[i], spanY, b.span!, 'span'))}</g>}
 
         {/* written */}
-        {lanes.written && (
-          <g>
-            <text className="lane-label" x={14} y={wrY - 10}>When each book was written · {mode === 'trad' ? 'traditional dating' : 'critical scholarship'}</text>
-            {wrBooks.map((b, i) => bookBar(b, wrRows[i], wrY, b[mode], 'written'))}
-          </g>
-        )}
+        {lanes.written && <g>{wrBooks.map((b, i) => bookBar(b, wrRows[i], wrY, b[mode], 'written'))}</g>}
       </svg>
     </div>
 
@@ -283,7 +359,12 @@ export default function TimelineView() {
         {undated.map((e) => (
           <button key={e.id} className="chip" onClick={() => peek({ kind: 'event', id: e.id })}>{e.title}</button>
         ))}
-        <button className="btn ghost" onClick={() => zoomTo(DOMAIN[0] + 60, DOMAIN[1] - 20)}>Reset view</button>
+        <span className="sub">Scroll to move through time · drag to pan</span>
+      </div>
+      <div className="tl-zoom glass" style={{ right: focus ? 'calc(min(460px, 40%) + 12px)' : '22px' }} role="group" aria-label="Zoom">
+        <button onClick={() => zoomBy(1 / 1.8)} aria-label="Zoom out" title="Zoom out">−</button>
+        <button onClick={() => zoomBy(1.8)} aria-label="Zoom in" title="Zoom in">+</button>
+        <button className="wide" onClick={() => zoomTo(DOMAIN[0] + 60, DOMAIN[1] - 20)} title="Show the whole timeline">Reset</button>
       </div>
       <Peek view="timeline" />
     </div>

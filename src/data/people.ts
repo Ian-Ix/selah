@@ -95,6 +95,7 @@ export const PEOPLE: Person[] = [
   { id: 'elisha', name: 'Elisha', era: 'divided', place: 'jericho', summary: 'Elijah’s successor who received a double portion of his spirit.', refs: ['1KI 19:19-21', '2KI 2:9-15', '2KI 5:1-14'] },
   { id: 'jonah', name: 'Jonah', era: 'divided', place: 'nineveh', summary: 'Prophet who fled God’s call, was swallowed by a great fish, and preached to Nineveh.', refs: ['JON 1:1-17', 'JON 3:1-10', 'MAT 12:39-41'] },
   { id: 'isaiah', name: 'Isaiah', aliases: ['Esaias'], era: 'divided', place: 'jerusalem', summary: 'Prophet of Judah who saw the LORD high and lifted up and foretold the Servant who would suffer.', refs: ['ISA 6:1-8', 'ISA 53:3-6', 'LUK 4:17-21'] },
+  { id: 'micah', name: 'Micah', contextual: [{ text: 'Micah', in: ['MIC', 'JER:26'] }], ambiguous: true, era: 'divided', summary: 'Prophet from Moresheth, contemporary of Isaiah, who foretold a ruler from Bethlehem “whose origin is from of old.”', refs: ['MIC 1:1', 'MIC 5:2', 'MIC 6:8', 'MAT 2:5-6'] },
   { id: 'hezekiah', name: 'Hezekiah', era: 'divided', place: 'jerusalem', summary: 'Reforming king of Judah delivered from Sennacherib’s siege.', refs: ['2KI 18:1-7', '2KI 19:14-19', '2KI 20:1-6'] },
   { id: 'josiah', name: 'Josiah', era: 'divided', place: 'jerusalem', summary: 'Boy king who found the Book of the Law and led sweeping reforms.', refs: ['2KI 22:1-2', '2KI 22:8-13', '2KI 23:1-25'] },
   { id: 'jeremiah', name: 'Jeremiah', aliases: ['Jeremias'], era: 'divided', place: 'jerusalem', summary: 'The “weeping prophet” who warned of Babylon and promised a new covenant.', refs: ['JER 1:4-10', 'JER 31:31-34', 'LAM 3:22-23'] },
@@ -106,6 +107,8 @@ export const PEOPLE: Person[] = [
   { id: 'mordecai', name: 'Mordecai', era: 'return', place: 'susa', summary: 'Esther’s cousin and guardian who exposed a plot and later rose to high office.', refs: ['EST 2:5-7', 'EST 4:12-14', 'EST 10:3'] },
   { id: 'ezra', name: 'Ezra', era: 'return', place: 'jerusalem', summary: 'Priest and scribe who taught the Law to the returned community.', refs: ['EZR 7:6-10', 'NEH 8:1-8'] },
   { id: 'nehemiah', name: 'Nehemiah', era: 'return', place: 'jerusalem', summary: 'Cupbearer to Artaxerxes who rebuilt Jerusalem’s walls.', refs: ['NEH 1:1-11', 'NEH 6:15-16'] },
+  { id: 'zechariah-prophet', name: 'Zechariah the prophet', ambiguous: true, contextual: [{ text: 'Zechariah', in: ['ZEC', 'EZR:5', 'EZR:6'] }], era: 'return', place: 'jerusalem', summary: 'Prophet of the return who urged the rebuilding of the temple and saw the humble king coming on a donkey.', refs: ['ZEC 1:1', 'ZEC 9:9', 'ZEC 12:10', 'MAT 21:4-5'] },
+  { id: 'malachi', name: 'Malachi', era: 'return', place: 'jerusalem', summary: 'The last of the Old Testament prophets, who promised a messenger to prepare the way of the Lord.', refs: ['MAL 1:1', 'MAL 3:1', 'MAL 4:5-6', 'MRK 1:2'] },
   // Gospels
   { id: 'zechariah', name: 'Zechariah', contextual: [{ text: 'Zechariah', in: ['LUK:1', 'LUK:3'] }, { text: 'Zacharias', in: ['LUK:1', 'LUK:3'] }], ambiguous: true, era: 'gospels', place: 'jerusalem', summary: 'Priest struck mute until the birth of his son John.', refs: ['LUK 1:5-25', 'LUK 1:67-79'] },
   { id: 'elizabeth', name: 'Elizabeth', aliases: ['Elisabeth'], era: 'gospels', summary: 'Relative of Mary and mother of John the Baptist.', refs: ['LUK 1:5-7', 'LUK 1:39-45'] },
@@ -144,7 +147,7 @@ export const PEOPLE: Person[] = [
 
 export const PERSON_BY_ID: Record<string, Person> = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
 
-export type RelCategory = 'family' | 'conflict' | 'calling' | 'alliance';
+export type RelCategory = 'family' | 'conflict' | 'calling' | 'alliance' | 'christ';
 
 export const REL_TYPES: Record<string, { label: string; category: RelCategory }> = {
   parent: { label: 'parent of', category: 'family' },
@@ -173,6 +176,10 @@ export const REL_TYPES: Record<string, { label: string; category: RelCategory }>
   blessed: { label: 'blessed', category: 'alliance' },
   raised: { label: 'raised from the dead', category: 'alliance' },
   witness: { label: 'witness of', category: 'alliance' },
+  // Pointing to Christ: prophets who spoke of the coming Messiah, and people the New Testament
+  // (or long Christian reading) treats as types or foreshadowings of him.
+  prophesied: { label: 'foretold', category: 'christ' },
+  foreshadowed: { label: 'foreshadowed', category: 'christ' },
 };
 
 export const REL_COLORS: Record<RelCategory, string> = {
@@ -180,6 +187,15 @@ export const REL_COLORS: Record<RelCategory, string> = {
   conflict: '#e0605a',
   calling: '#d6a43a',
   alliance: '#3fae8c',
+  christ: '#9a5cc8',
+};
+
+export const REL_CATEGORY_NAMES: Record<RelCategory, string> = {
+  family: 'Family',
+  conflict: 'Conflict',
+  calling: 'Calling & succession',
+  alliance: 'Allies & help',
+  christ: 'Pointing to Christ',
 };
 
 export interface Relation {
@@ -314,6 +330,33 @@ const rels: R[] = [
   ['priscilla', 'companion', 'paul', 'ROM 16:3'], ['aquila', 'companion', 'paul', 'ACT 18:3'],
   ['paul', 'rebuked', 'peter', 'GAL 2:11'],
   ['james-brother', 'companion', 'paul', 'GAL 1:18-19', 'met with'],
+  // Foretold the Messiah
+  ['jacob', 'prophesied', 'jesus', 'GEN 49:10'],
+  ['moses', 'prophesied', 'jesus', 'DEU 18:15'],
+  ['job', 'prophesied', 'jesus', 'JOB 19:25-27'],
+  ['nathan', 'prophesied', 'jesus', '2SA 7:12-16'],
+  ['david', 'prophesied', 'jesus', 'ACT 2:30-31'],
+  ['isaiah', 'prophesied', 'jesus', 'ISA 53:3-6'],
+  ['micah', 'prophesied', 'jesus', 'MIC 5:2'],
+  ['jeremiah', 'prophesied', 'jesus', 'JER 23:5-6'],
+  ['daniel', 'prophesied', 'jesus', 'DAN 7:13-14'],
+  ['zechariah-prophet', 'prophesied', 'jesus', 'ZEC 9:9'],
+  ['malachi', 'prophesied', 'jesus', 'MAL 3:1'],
+  ['abraham', 'prophesied', 'jesus', 'JHN 8:56', 'rejoiced to see the day of'],
+  ['john-baptist', 'prophesied', 'jesus', 'JHN 1:29-34'],
+  // Types and foreshadowings
+  ['adam', 'foreshadowed', 'jesus', 'ROM 5:14'],
+  ['abel', 'foreshadowed', 'jesus', 'HEB 12:24'],
+  ['noah', 'foreshadowed', 'jesus', '1PE 3:20-21'],
+  ['melchizedek', 'foreshadowed', 'jesus', 'HEB 7:1-3'],
+  ['isaac', 'foreshadowed', 'jesus', 'HEB 11:17-19'],
+  ['joseph-patriarch', 'foreshadowed', 'jesus', 'GEN 50:20'],
+  ['aaron', 'foreshadowed', 'jesus', 'HEB 5:4-5'],
+  ['joshua', 'foreshadowed', 'jesus', 'HEB 4:8-9'],
+  ['boaz', 'foreshadowed', 'jesus', 'RUT 4:9-10'],
+  ['david', 'foreshadowed', 'jesus', 'EZK 34:23-24'],
+  ['solomon', 'foreshadowed', 'jesus', 'MAT 12:42'],
+  ['jonah', 'foreshadowed', 'jesus', 'MAT 12:40'],
 ];
 
 export const RELATIONS: Relation[] = rels.map(([from, type, to, ref, label]) => ({ from, type, to, ref, label }));

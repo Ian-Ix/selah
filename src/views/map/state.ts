@@ -5,6 +5,9 @@ import type { Polity, SnapshotMeta } from '../../lib/borders';
 
 interface MapState {
   borders: boolean;
+  /** Tribal allotments of Israel, shown over the borders. */
+  tribes: boolean;
+  setTribes: (on: boolean) => void;
   /** Position on the border timeline, in snapshot indices; fractional while scrubbing. */
   pos: number;
   /** Where `pos` is gliding to, if anywhere. */
@@ -20,6 +23,8 @@ interface MapState {
 
 export const useMap = create<MapState>((set) => ({
   borders: false,
+  tribes: false,
+  setTribes: (tribes) => set({ tribes, polity: null }),
   pos: 9,
   goal: null,
   snapshots: [],

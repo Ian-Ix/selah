@@ -12,6 +12,8 @@ export function BorderTimeline({ onSettle, onClose }: { onSettle: (index: number
   const pos = useMap((s) => s.pos);
   const setPos = useMap((s) => s.setPos);
   const glideTo = useMap((s) => s.glideTo);
+  const tribes = useMap((s) => s.tribes);
+  const setTribes = useMap((s) => s.setTribes);
   const track = useRef<HTMLDivElement>(null);
   const n = snapshots.length;
   if (!n) return null;
@@ -36,6 +38,10 @@ export function BorderTimeline({ onSettle, onClose }: { onSettle: (index: number
       <div className="btl-head">
         <span className="btl-year">c. {yearLabel(year)}</span>
         <span className="btl-title">{near.title}</span>
+        <label className="btl-check" title="Show the tribal allotments of Joshua 13–19">
+          <input type="checkbox" checked={tribes} onChange={(e) => setTribes(e.target.checked)} />
+          Tribes of Israel
+        </label>
         <button className="btl-x" onClick={onClose} aria-label="Hide borders">×</button>
       </div>
       <div
