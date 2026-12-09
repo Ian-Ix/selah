@@ -527,6 +527,14 @@ export function Reader() {
     setPanel(true);
     setTip(null);
   };
+  // Closing the panel while it shows a word study also turns Original words off.
+  const closePanel = () => {
+    setPanel(false);
+    if (tab === 'word' && wordMode) {
+      setWordMode(false);
+      setWordSel(null);
+    }
+  };
   const onVerse = (n: number) => {
     selectVerse(useStore.getState().selectedVerse === n ? null : n);
     setTab('commentary');
@@ -590,7 +598,7 @@ export function Reader() {
           >
             Original words
           </button>
-          <button className="icon-btn" title="Study panel" aria-pressed={panel} onClick={() => setPanel((p) => !p)}><IconPanel /></button>
+          <button className="icon-btn" title="Study panel" aria-pressed={panel} onClick={() => (panel ? closePanel() : setPanel(true))}><IconPanel /></button>
         </div>
         <div className={`page scroll-y ${compareWith ? 'compare' : ''}`} ref={pageRef} onScroll={onPageScroll}>
           <AnimatePresence mode="wait">
@@ -652,7 +660,7 @@ export function Reader() {
                   {t === 'commentary' ? 'Commentary' : t === 'word' ? 'Word study' : 'Context'}
                 </button>
               ))}
-              {narrow && <button className="icon-btn" onClick={() => setPanel(false)} aria-label="Close panel"><IconClose /></button>}
+              {narrow && <button className="icon-btn" onClick={closePanel} aria-label="Close panel"><IconClose /></button>}
             </div>
             <div className="side-body scroll-y">
               {tab === 'commentary' && <CommentaryPanel />}
