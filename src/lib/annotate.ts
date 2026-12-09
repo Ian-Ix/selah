@@ -1,5 +1,5 @@
 import { PEOPLE } from '../data/people';
-import { PLACES } from '../data/places';
+import { PLACES, placesInChapter } from '../data/places';
 import { inContext } from './refs';
 
 export type Target = { kind: 'person' | 'place'; id: string };
@@ -36,6 +36,10 @@ function buildMatcher(book: string, chapter: number, entities: boolean): Matcher
   };
 
   if (entities) {
+    // First the places the gazetteer says this chapter names. This tells apart places that share
+    // a name (the several Ramahs) and a place from a person of the same name in that chapter
+    // (Adam the town in Joshua 3). Then people, then the hand-written places wherever they appear.
+    for (const pl of placesInChapter(book, chapter)) for (const n of pl.names) add(n, { kind: 'place', id: pl.id });
     for (const p of PEOPLE) {
       for (const c of p.contextual ?? []) if (inContext(c.in, book, chapter)) add(c.text, { kind: 'person', id: p.id });
       if (!p.ambiguous && !p.contextual?.some((c) => c.text === p.name)) add(p.name, { kind: 'person', id: p.id });
@@ -43,6 +47,7 @@ function buildMatcher(book: string, chapter: number, entities: boolean): Matcher
       for (const a of p.aliases ?? []) add(a, { kind: 'person', id: p.id });
     }
     for (const pl of PLACES) {
+      if (pl.minor) continue;
       for (const n of [pl.name, ...(pl.aliases ?? [])]) {
         const ctx = PLACE_CONTEXT[n];
         if (ctx && !inContext(ctx, book, chapter)) continue;

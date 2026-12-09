@@ -16,7 +16,7 @@ function Jump({ f, except }: { f: Focus; except?: string }) {
   const showIn = useStore((s) => s.showIn);
   const goChapter = useStore((s) => s.goChapter);
   const setView = useStore((s) => s.setView);
-  const hasMap = f.kind === 'place' || (f.kind === 'event' && EVENT_BY_ID[f.id]?.place) || (f.kind === 'person' && PERSON_BY_ID[f.id]?.place);
+  const hasMap = (f.kind === 'place' && !PLACE_BY_ID[f.id]?.unlocated) || (f.kind === 'event' && EVENT_BY_ID[f.id]?.place) || (f.kind === 'person' && PERSON_BY_ID[f.id]?.place);
   const hasTimeline = f.kind === 'event' || f.kind === 'book' || f.kind === 'person';
   return (
     <div className="tip-actions" style={{ marginTop: 12 }}>
@@ -116,7 +116,7 @@ function PlaceBody({ id, view }: { id: string; view: string }) {
       <p className="lead">{pl.summary}</p>
       <dl className="facts">
         <dt>Today</dt><dd>{pl.modern ?? '—'}</dd>
-        <dt>Coordinates</dt><dd>{pl.lat.toFixed(2)}°N, {pl.lon.toFixed(2)}°E{pl.uncertain ? ' (location debated)' : ''}</dd>
+        <dt>Coordinates</dt><dd>{pl.unlocated ? 'Unknown' : `${pl.lat.toFixed(2)}°N, ${pl.lon.toFixed(2)}°E${pl.uncertain ? ' (location debated)' : ''}`}</dd>
         <dt>Periods</dt><dd>{pl.eras.map((e) => ERA_BY_ID[e].name).join(' · ')}</dd>
       </dl>
       <Jump f={{ kind: 'place', id }} except={view} />

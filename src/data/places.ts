@@ -1,4 +1,5 @@
 import type { EraId } from './eras';
+import GAZETTEER from './gazetteer.json';
 
 export interface Place {
   id: string;
@@ -12,9 +13,13 @@ export interface Place {
   summary: string;
   refs: string[];
   uncertain?: boolean;
+  /** From the full gazetteer rather than written by hand: shown on the map only when opened. */
+  minor?: boolean;
+  /** No location is known (lat and lon are NaN). */
+  unlocated?: boolean;
 }
 
-export const PLACES: Place[] = [
+const CURATED: Place[] = [
   { id: 'eden', name: 'Eden', lat: 31.0, lon: 47.4, kind: 'region', eras: ['primeval'], uncertain: true, modern: 'Location unknown; often placed near the Tigris–Euphrates confluence', summary: 'The garden where God placed the first humans, watered by four rivers including the Tigris and Euphrates.', refs: ['GEN 2:8-14', 'GEN 3:23-24'] },
   { id: 'ararat', name: 'Ararat', aliases: ['mountains of Ararat'], lat: 39.7, lon: 44.3, kind: 'mountain', eras: ['primeval'], uncertain: true, modern: 'Eastern Turkey (traditional site)', summary: 'The mountains of Urartu where the ark came to rest after the flood.', refs: ['GEN 8:4'] },
   { id: 'babel', name: 'Babel', lat: 32.54, lon: 44.42, kind: 'city', eras: ['primeval'], uncertain: true, modern: 'Near Hillah, Iraq', summary: 'Site of the tower where humanity tried to make a name for itself and God confused their language.', refs: ['GEN 11:1-9'] },
@@ -71,7 +76,45 @@ export const PLACES: Place[] = [
   { id: 'cyprus', name: 'Cyprus', lat: 35.1, lon: 33.4, kind: 'region', eras: ['church'], modern: 'Cyprus', summary: 'Barnabas’s homeland; first stop of Paul’s first journey, where the proconsul believed.', refs: ['ACT 4:36', 'ACT 13:4-12'] },
 ];
 
+/* Every other place the Bible names, from OpenBible.info's Bible Geocoding Data (CC BY 4.0), built
+   by scripts/bake-places.mjs. Each row: id, name, other spellings, whether the name itself is an
+   everyday word (so only its other spellings are linked), lat, lon, kind, uncertain, where it is
+   today, summary, periods, references, and the chapters that name it. */
+type GazRow = [string, string, string[], number, number | null, number | null, Place['kind'], number, string, string, EraId[], string[], string];
+const GAZ = GAZETTEER as unknown as { places: GazRow[]; curated: Record<string, { chapters: string; names: string[] }> };
+
+const GENERATED: Place[] = GAZ.places.map(([id, name, aliases, , lat, lon, kind, uncertain, modern, summary, eras, refs]) => ({
+  id, name, aliases, lat: lat ?? NaN, lon: lon ?? NaN, kind, modern, summary, eras, refs,
+  ...(uncertain ? { uncertain: true } : {}),
+  ...(lat === null ? { unlocated: true } : {}),
+  minor: true,
+}));
+
+export const PLACES: Place[] = [...CURATED, ...GENERATED];
 export const PLACE_BY_ID: Record<string, Place> = Object.fromEntries(PLACES.map((p) => [p.id, p]));
+
+/** The places named in each chapter ("ZEC 9"), with the spellings to link there. */
+let byChapter: Map<string, { id: string; names: string[] }[]> | null = null;
+export function placesInChapter(book: string, chapter: number) {
+  if (!byChapter) {
+    byChapter = new Map();
+    const put = (id: string, names: string[], chapters: string) => {
+      for (const c of chapters.split(' ')) {
+        const m = /^(\w{3})(\d+)$/.exec(c);
+        if (!m) continue;
+        const key = `${m[1]} ${m[2]}`;
+        if (!byChapter!.has(key)) byChapter!.set(key, []);
+        byChapter!.get(key)!.push({ id, names });
+      }
+    };
+    for (const [id, v] of Object.entries(GAZ.curated)) {
+      const pl = CURATED.find((p) => p.id === id);
+      put(id, [...new Set([...(pl ? [pl.name, ...(pl.aliases ?? [])] : []), ...v.names])], v.chapters);
+    }
+    for (const r of GAZ.places) put(r[0], r[3] ? r[2] : [r[1], ...r[2]], r[12]);
+  }
+  return byChapter.get(`${book} ${chapter}`) ?? [];
+}
 
 export interface Route {
   id: string;

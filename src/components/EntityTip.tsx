@@ -58,8 +58,8 @@ export function EntityTip({ tip, onEnter, onLeave }: { tip: TipState; onEnter: (
         </dl>
         <p>{pl.summary}</p>
         <div className="tip-actions">
-          <button className="btn primary" onClick={() => showIn('map', { kind: 'place', id: pl.id })}><IconMap />Show on map</button>
-          <button className="btn" onClick={() => peek({ kind: 'place', id: pl.id })}>Details</button>
+          {!pl.unlocated && <button className="btn primary" onClick={() => showIn('map', { kind: 'place', id: pl.id })}><IconMap />Show on map</button>}
+          <button className={pl.unlocated ? 'btn primary' : 'btn'} onClick={() => peek({ kind: 'place', id: pl.id })}>Details</button>
         </div>
       </>
     );

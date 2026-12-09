@@ -79,13 +79,18 @@ export default function MapView() {
   const target = useMemo(() => {
     if (!focusPlace) return null;
     const p = PLACE_BY_ID[focusPlace];
+    if (!p || p.unlocated) return null;
     const [x, z] = project(p.lon, p.lat);
     return new THREE.Vector3(x, Math.max(0, heightAt(p.lon, p.lat)), z);
   }, [focusPlace]);
 
   const dimmed = useCallback((p: Place) => era !== 'all' && !p.eras.includes(era), [era]);
   // A chosen period shows only its own places (and whichever one is open).
-  const shown = useMemo(() => PLACES.filter((p) => !dimmed(p) || p.id === focusPlace), [dimmed, focusPlace]);
+  // Places from the full gazetteer appear only when opened, so the map is not buried in names.
+  const shown = useMemo(
+    () => PLACES.filter((p) => !p.unlocated && (p.id === focusPlace || (!p.minor && !dimmed(p)))),
+    [dimmed, focusPlace],
+  );
   const routeIds = useMemo(() => (journeys ? ROUTES.filter((r) => era === 'all' || r.era === era).map((r) => r.id) : []), [journeys, era]);
   const onLoaded = useCallback(() => setLoading(false), []);
   const snapshots = useMap((s) => s.snapshots);

@@ -127,7 +127,7 @@ input, select { font: inherit; color: inherit; font-size: 16px; }
   }
   /* Bottom bar: Map · Timeline · People · [Read] · Topics · Words · theme, with Read raised in the middle. */
   .rail {
-    position: relative; z-index: 5; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 84px repeat(3, minmax(0, 1fr)); align-items: end;
+    position: relative; z-index: 5; overflow: visible; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 84px repeat(3, minmax(0, 1fr)); align-items: end;
     padding: 4px 2px calc(4px + var(--safe-b)); background: var(--panel-solid); backdrop-filter: none;
   }
   .brand, .rail .spacer { display: none; }
