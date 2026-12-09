@@ -385,7 +385,7 @@ function ChapterContext() {
 
 /**
  * The bar between the text and the study panel on phones and tablets. Drag it (or use the arrow
- * keys) to give the panel between a fifth and half of the reader.
+ * keys) to give the panel anywhere from a fifth to four fifths of the reader.
  */
 function SplitHandle({ container, vertical }: { container: RefObject<HTMLDivElement>; vertical: boolean }) {
   const split = useStore((s) => s.split);
@@ -403,7 +403,7 @@ function SplitHandle({ container, vertical }: { container: RefObject<HTMLDivElem
       aria-orientation={vertical ? 'horizontal' : 'vertical'}
       aria-label="Resize the study panel"
       aria-valuemin={20}
-      aria-valuemax={50}
+      aria-valuemax={80}
       aria-valuenow={Math.round(split * 100)}
       tabIndex={0}
       onPointerDown={(e) => {
@@ -562,7 +562,7 @@ export function Reader() {
           >
             Original words
           </button>
-          <button className="icon-btn" title="Study panel" onClick={() => setPanel((p) => !p)}><IconPanel /></button>
+          <button className="icon-btn" title="Study panel" aria-pressed={panel} onClick={() => setPanel((p) => !p)}><IconPanel /></button>
         </div>
         <div className={`page scroll-y ${compareWith ? 'compare' : ''}`} ref={pageRef} onScroll={() => tip && setTip(null)}>
           <AnimatePresence mode="wait">
