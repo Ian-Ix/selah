@@ -465,8 +465,36 @@ export function Reader() {
   // upright, beside it when it is sideways.
   const splitMode = narrow && panel;
 
+  // The header slides away while reading down the page and comes back on any scroll up.
+  const [barHidden, setBarHidden] = useState(false);
+  const lastY = useRef(0);
+  const barRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const onPageScroll = () => {
+    if (tip) setTip(null);
+    const el = pageRef.current;
+    if (!el) return;
+    const y = el.scrollTop;
+    const d = y - lastY.current;
+    if (y < 48) setBarHidden(false);
+    else if (d > 6) setBarHidden(true);
+    else if (d < -6) setBarHidden(false);
+    if (Math.abs(d) > 6 || y < 48) lastY.current = y;
+  };
+  // The header floats over the page, so the page starts below it by its height (which changes as
+  // the toolbar wraps).
+  useEffect(() => {
+    const bar = barRef.current, main = mainRef.current;
+    if (!bar || !main) return;
+    const ro = new ResizeObserver(() => main.style.setProperty('--bar-h', `${bar.offsetHeight}px`));
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, []);
+
   useEffect(() => {
     pageRef.current?.scrollTo({ top: 0 });
+    lastY.current = 0;
+    setBarHidden(false);
     setTip(null);
   }, [book, chapter]);
 
@@ -524,8 +552,8 @@ export function Reader() {
       className={`reader ${panel && !narrow ? '' : 'nopanel'} ${splitMode ? `split ${portrait ? 'stack' : 'beside'}` : ''}`}
       style={splitMode ? ({ '--split': `${split * 100}%` } as CSSProperties) : undefined}
     >
-      <div className="reader-main">
-        <div className="toolbar">
+      <div className={`reader-main ${barHidden ? 'bar-hidden' : ''}`} ref={mainRef}>
+        <div className="toolbar" ref={barRef}>
           <button className="ref-btn" onClick={() => setPicker(true)}>
             {b.name} {chapter} <small>▾</small>
           </button>
@@ -564,7 +592,7 @@ export function Reader() {
           </button>
           <button className="icon-btn" title="Study panel" aria-pressed={panel} onClick={() => setPanel((p) => !p)}><IconPanel /></button>
         </div>
-        <div className={`page scroll-y ${compareWith ? 'compare' : ''}`} ref={pageRef} onScroll={() => tip && setTip(null)}>
+        <div className={`page scroll-y ${compareWith ? 'compare' : ''}`} ref={pageRef} onScroll={onPageScroll}>
           <AnimatePresence mode="wait">
             <motion.div
               key={`${book}-${chapter}`}

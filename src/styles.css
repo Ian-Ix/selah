@@ -221,7 +221,12 @@ select.select {
 .ref-btn small { font: 500 12px var(--sans); color: var(--ink-3); }
 .ref-btn:hover { color: var(--accent); }
 .toolbar .grow { flex: 1; }
-.page { flex: 1; min-height: 0; padding: 34px clamp(18px, 6vw, 80px) 120px; }
+.page { flex: 1; min-height: 0; padding: calc(var(--bar-h, 0px) + 34px) clamp(18px, 6vw, 80px) 120px; }
+/* The reader's header floats over the page and slides up out of the way while reading down. */
+.reader-main > .toolbar { position: absolute; top: 0; left: 0; right: 0; background: var(--bg); transition: transform 0.35s var(--ease), opacity 0.3s var(--ease); }
+/* Keeps text from running under the status bar on phones once the header is away. */
+.reader-main::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: var(--safe-t); background: var(--bg); z-index: 3; pointer-events: none; }
+.reader-main.bar-hidden > .toolbar { transform: translateY(-100%); opacity: 0; pointer-events: none; }
 .page-inner { max-width: 720px; margin: 0 auto; }
 .page.compare .page-inner { max-width: 1100px; display: grid; grid-template-columns: 1fr 1fr; gap: 44px; }
 .chapter-title { margin: 0 0 4px; font: 500 clamp(40px, 6vw, 58px)/1 var(--serif); letter-spacing: -0.015em; }
@@ -651,7 +656,7 @@ select.select {
   .reader.split .toolbar .grow { flex: 1 0 0; }
   .reader.split .toolbar .select { max-width: 112px; }
   .reader.split .ref-btn { font-size: 21px; white-space: nowrap; }
-  .reader.split .page { padding-top: 16px; }
+  .reader.split .page { padding-top: calc(var(--bar-h, 0px) + 16px); }
   .reader.split .chapter-title { font-size: 32px; }
   .reader.split .chapter-sub { margin-bottom: 14px; }
 }
@@ -659,7 +664,7 @@ select.select {
   .persp { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; margin-right: -18px; }
   .persp .chip { flex: none; }
   .tabs { padding-top: 10px; }
-  .page { padding-top: 22px; }
+  .page { padding-top: calc(var(--bar-h, 0px) + 22px); }
   .text { font-size: 19.5px; }
   .page.compare .page-inner { grid-template-columns: 1fr; }
   .toolbar { padding-left: 12px; padding-right: 12px; }
