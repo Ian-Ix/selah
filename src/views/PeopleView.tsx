@@ -8,6 +8,8 @@ import { ERAS, ERA_BY_ID } from '../data/eras';
 import { relationsOf } from '../lib/entities';
 import { Peek } from '../components/Peek';
 import { IconSearch } from '../components/Icons';
+import { EveryoneGraph } from './EveryoneGraph';
+import { usePeopleIndex } from '../data/peopleAll';
 
 interface N extends SimulationNodeDatum { id: string; deg: number; r: number; era: string }
 interface L extends SimulationLinkDatum<N> { i: number; cat: RelCategory; label: string }
@@ -29,7 +31,8 @@ function useLayout() {
       deg[r.from] = (deg[r.from] ?? 0) + 1;
       deg[r.to] = (deg[r.to] ?? 0) + 1;
     }
-    const nodes: N[] = PEOPLE.map((p) => ({ id: p.id, deg: deg[p.id] ?? 0, r: 5 + Math.sqrt(deg[p.id] ?? 0) * 2.6, era: p.era }));
+    // The hand-written people only: everyone else is in the Everyone layout.
+    const nodes: N[] = PEOPLE.filter((p) => !p.minor).map((p) => ({ id: p.id, deg: deg[p.id] ?? 0, r: 5 + Math.sqrt(deg[p.id] ?? 0) * 2.6, era: p.era }));
     const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
     const links: L[] = RELATIONS.filter((r) => byId[r.from] && byId[r.to]).map((r, i) => ({
       source: byId[r.from], target: byId[r.to], i, cat: REL_TYPES[r.type].category, label: relLabel(r),
@@ -161,6 +164,9 @@ export default function PeopleView() {
   const webPos = useRef<Map<string, XY> | null>(null);
   const anim = useRef(0);
   const [q, setQ] = useState('');
+  // Everyone the Bible names, on its own canvas (EveryoneGraph), instead of the hand-written web.
+  const [everyone, setEveryone] = useState(false);
+  usePeopleIndex();
   const focus = useStore((s) => s.focus);
   const peek = useStore((s) => s.peek);
   const selected = focus?.kind === 'person' ? focus.id : null;
@@ -290,7 +296,17 @@ export default function PeopleView() {
     return s;
   }, [active, links, cats]);
 
-  const matches = q.trim().length > 1 ? PEOPLE.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6) : [];
+  const matches = q.trim().length > 1
+    ? PEOPLE.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()))
+        .sort((a, b) => Number(!!a.minor) - Number(!!b.minor) || (b.n ?? 0) - (a.n ?? 0))
+        .slice(0, 8)
+    : [];
+  /** Opens a person's card; someone outside the hand-written web is shown among everyone. */
+  const choose = (id: string) => {
+    if (PERSON_BY_ID[id]?.minor) setEveryone(true);
+    peek({ kind: 'person', id });
+    setQ('');
+  };
 
   /** A link's path: straight in the web; around Jesus, bowed toward the centre so lines bundle. */
   const linkPath = (s: N, d: N) => {
@@ -307,7 +323,8 @@ export default function PeopleView() {
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <div className="graph">
-        <svg ref={svgRef} onClick={(e) => e.target === svgRef.current && peek(null)}>
+        {everyone && <EveryoneGraph cats={cats} onHover={setHover} />}
+        <svg ref={svgRef} onClick={(e) => e.target === svgRef.current && peek(null)} style={everyone ? { display: 'none' } : undefined}>
           <defs>
             {CATS.map((c) => (
               <marker key={c} id={`arrow-${c}`} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -412,21 +429,23 @@ export default function PeopleView() {
         <div style={{ position: 'relative' }}>
           <label className="search" style={{ width: 230 }}>
             <IconSearch />
-            <input placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && matches[0]) { peek({ kind: 'person', id: matches[0].id }); setQ(''); } }} />
+            <input placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && matches[0]) choose(matches[0].id); }} />
           </label>
           {matches.length > 0 && (
             <div className="glass" style={{ position: 'absolute', top: 46, left: 0, right: 0, padding: 6, zIndex: 10 }}>
               {matches.map((m) => (
-                <button key={m.id} className="rel" style={{ width: '100%' }} onClick={() => { peek({ kind: 'person', id: m.id }); setQ(''); }}>
+                <button key={m.id} className="rel" style={{ width: '100%' }} onClick={() => choose(m.id)}>
                   <span className="dot" style={{ background: ERA_BY_ID[m.era].color }} />{m.name}
+                  {m.minor && <span className="ref">{m.refs[0]}</span>}
                 </button>
               ))}
             </div>
           )}
         </div>
         <div className="seg" role="group" aria-label="Layout">
-          <button aria-pressed={mode === 'web'} onClick={() => setMode('web')}>Through time</button>
-          <button aria-pressed={mode === 'radial'} onClick={() => setMode('radial')}>Around Jesus</button>
+          <button aria-pressed={!everyone && mode === 'web'} onClick={() => { setEveryone(false); setMode('web'); }}>Through time</button>
+          <button aria-pressed={!everyone && mode === 'radial'} onClick={() => { setEveryone(false); setMode('radial'); }}>Around Jesus</button>
+          <button aria-pressed={everyone} onClick={() => setEveryone(true)}>Everyone</button>
         </div>
         {CATS.map((c) => (
           <button key={c} className="chip" aria-pressed={cats[c]} onClick={() => setCats((s) => ({ ...s, [c]: !s[c] }))}>
@@ -434,7 +453,11 @@ export default function PeopleView() {
             {REL_CATEGORY_NAMES[c]}
           </button>
         ))}
-        <span className="sub">{PEOPLE.length} people · {RELATIONS.length} relationships · hover to see them, drag to explore</span>
+        <span className="sub">
+          {everyone
+            ? `${PEOPLE.length.toLocaleString()} people · ${RELATIONS.length.toLocaleString()} relationships · zoom in to see names`
+            : `${nodes.length} key people · ${links.length} relationships · hover to see them, drag to explore`}
+        </span>
       </div>
       <Peek view="people" />
     </div>

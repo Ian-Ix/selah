@@ -1,6 +1,7 @@
 import { PEOPLE } from '../data/people';
 import { PLACES, placesInChapter } from '../data/places';
 import { inContext } from './refs';
+import { CHAPTER_PEOPLE, peopleIndexVersion } from '../data/peopleAll';
 
 export type Target = { kind: 'person' | 'place'; id: string };
 
@@ -12,6 +13,8 @@ export interface Segment {
 interface Matcher {
   re: RegExp | null;
   map: Map<string, Target>;
+  /** Spellings linked only in certain verses (verse → spelling → target). */
+  byVerse: Map<number, Map<string, Target>>;
 }
 
 const cache = new Map<string, Matcher>();
@@ -35,8 +38,24 @@ function buildMatcher(book: string, chapter: number, entities: boolean): Matcher
     }
   };
 
+  const byVerse = new Map<number, Map<string, Target>>();
+  const verseOnly = new Set<string>();
   if (entities) {
-    // First the places the gazetteer says this chapter names. This tells apart places that share
+    // First everyone the full index says this chapter names, by the spelling the BSB uses here: this
+    // tells apart the many people who share a name. A spelling two people share in the chapter, or
+    // that is also an everyday word, is pinned to the verses that name each.
+    for (const [text, id, verses] of CHAPTER_PEOPLE[`${book}:${chapter}`] ?? []) {
+      if (!verses) add(text, { kind: 'person', id });
+      else {
+        verseOnly.add(text);
+        for (const v of verses) {
+          const m = byVerse.get(v) ?? new Map<string, Target>();
+          if (!m.has(text)) m.set(text, { kind: 'person', id });
+          byVerse.set(v, m);
+        }
+      }
+    }
+    // Then the places the gazetteer says this chapter names. This tells apart places that share
     // a name (the several Ramahs) and a place from a person of the same name in that chapter
     // (Adam the town in Joshua 3). Then people, then the hand-written places wherever they appear.
     for (const pl of placesInChapter(book, chapter)) for (const n of pl.names) add(n, { kind: 'place', id: pl.id });
@@ -57,13 +76,15 @@ function buildMatcher(book: string, chapter: number, entities: boolean): Matcher
   }
 
 
-  const keys = [...map.keys()].sort((a, b) => b.length - a.length);
+  // A spelling pinned to verses is not linked elsewhere in the chapter by a looser rule.
+  for (const t of verseOnly) if (map.get(t)?.kind === 'person') map.delete(t);
+  const keys = [...new Set([...map.keys(), ...verseOnly])].sort((a, b) => b.length - a.length);
   const re = keys.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${keys.map(escape).join('|')})(?![\\p{L}\\p{N}])`, 'gu') : null;
-  return { re, map };
+  return { re, map, byVerse };
 }
 
-export function annotate(text: string, book: string, chapter: number, opts: { entities: boolean }): Segment[] {
-  const key = `${book}:${chapter}:${opts.entities}`;
+export function annotate(text: string, book: string, chapter: number, opts: { entities: boolean }, verse = 0): Segment[] {
+  const key = `${book}:${chapter}:${opts.entities}:${peopleIndexVersion()}`;
   let m = cache.get(key);
   if (!m) {
     m = buildMatcher(book, chapter, opts.entities);
@@ -76,7 +97,8 @@ export function annotate(text: string, book: string, chapter: number, opts: { en
   for (const hit of text.matchAll(m.re)) {
     const i = hit.index ?? 0;
     if (i > last) out.push({ text: text.slice(last, i) });
-    out.push({ text: hit[0], target: m.map.get(hit[0]) });
+    const target = m.byVerse.get(verse)?.get(hit[0]) ?? m.map.get(hit[0]);
+    out.push(target ? { text: hit[0], target } : { text: hit[0] });
     last = i + hit[0].length;
   }
   if (last < text.length) out.push({ text: text.slice(last) });

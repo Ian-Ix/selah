@@ -55,8 +55,6 @@ serves public-domain and openly licensed texts with CORS enabled.
 
 ## Roadmap to a production app
 
-- **Complete entity data:** import Theographic Bible Metadata (people, places, events, ~3,000 people,
-  CC BY-SA) and OpenBible.info geocoding to cover every named person and place.
 - **AI topical research:** a small server endpoint that gathers texts (Nave's/Torrey's topical indexes
   plus semantic search) and asks Claude to group and synthesize them for *any* user-entered topic, with
   citations checked against the retrieved verses.
@@ -87,6 +85,10 @@ The Hebrew definitions in TBESH come from Online Bible's abridged BDB, which nee
 ## Place data
 
 `node scripts/bake-places.mjs` (after the word bake, whose BSB text it uses to recognise place names that are also everyday words) builds `src/data/gazetteer.json` from `ancient.jsonl` in [OpenBible.info's Bible Geocoding Data](https://github.com/openbibleinfo/Bible-Geocoding-Data), downloaded into `.cache/geo` (CC BY 4.0). For each place it keeps the spellings the translations use, the likeliest identification and its coordinates (marked as debated when the scholarship disagrees), and the chapters that name it. The ~55 hand-written places in `src/data/places.ts` keep their own summaries and take only the chapters from the dataset.
+
+## People data
+
+`node scripts/bake-people.mjs` (after the word bake) builds `src/data/people-all.json` from [Theographic Bible Metadata](https://github.com/robertrouse/theographic-bible-metadata) (`people.json`, `verses.json`, `peopleGroups.json`, downloaded into `.cache/theo`; CC BY-SA 4.0) and the BSB section headings in `.cache/bsb-complete.json` ([bible.helloao.org](https://bible.helloao.org/api/BSB/complete.json)). It covers everyone the Bible names (~3,000). For each person it finds the spelling the BSB uses in every verse that names them, so the reader links each name to the right one of several namesakes; writes a short description from their Easton's Bible Dictionary entry (public domain), their family, and the passages that name them; and lays everyone out for the People view's Everyone layout. The hand-written people in `src/data/people.ts` keep their own summaries and relationships. The file loads after the app starts. **`src/data/people-all.json` is derived from Theographic and is shared under CC BY-SA 4.0.**
 
 ## Accuracy notes
 

@@ -8,6 +8,7 @@ import { annotate, type Target } from '../lib/annotate';
 import { parseHumanRef } from '../lib/refs';
 import { EVENTS } from '../data/events';
 import { PERSON_BY_ID } from '../data/people';
+import { usePeopleIndex } from '../data/peopleAll';
 import { PLACE_BY_ID } from '../data/places';
 import { ERA_BY_ID } from '../data/eras';
 import { formatYear } from '../data/books';
@@ -96,6 +97,7 @@ function ChapterText({
   }, [data]);
 
   const words = useChapterWords(book, chapter, wordMode && tr === 'BSB');
+  usePeopleIndex(); // link everyone once the full index has loaded
   const [editKey, setEditKey] = useState(false);
   const meta = TRANSLATIONS.find((x) => x.id === tr);
 
@@ -122,7 +124,7 @@ function ChapterText({
   return (
     <div className="text">
       {data.verses.map((v) => {
-        const segs = wordMode ? [] : annotate(v.text, book, chapter, opts);
+        const segs = wordMode ? [] : annotate(v.text, book, chapter, opts, v.number);
         const hl = highlight && v.number >= highlight.from && v.number <= highlight.to;
         return (
           <span key={v.number} className={pair !== undefined ? `vpair p${pair}` : undefined} style={pair !== undefined ? { gridRow: v.number * 2 + pair } : undefined}>
@@ -359,17 +361,18 @@ function ChapterContext() {
   const showIn = useStore((s) => s.showIn);
   const tr = effectiveTranslation(useStore((s) => s.translation), book);
   const { data } = useChapter(tr, book, chapter);
+  const indexVersion = usePeopleIndex();
   const found = useMemo(() => {
     const people = new Set<string>();
     const places = new Set<string>();
     for (const v of data?.verses ?? []) {
-      for (const s of annotate(v.text, book, chapter, { entities: true })) {
+      for (const s of annotate(v.text, book, chapter, { entities: true }, v.number)) {
         if (s.target?.kind === 'person') people.add(s.target.id);
         if (s.target?.kind === 'place') places.add(s.target.id);
       }
     }
     return { people: [...people], places: [...places] };
-  }, [data, book, chapter]);
+  }, [data, book, chapter, indexVersion]);
   const events = EVENTS.filter((e) => e.ref.startsWith(`${book} ${chapter}:`));
   return (
     <div>

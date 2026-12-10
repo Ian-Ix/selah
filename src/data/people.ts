@@ -14,6 +14,13 @@ export interface Person {
   place?: string; // place id
   summary: string;
   refs: string[];
+  /** From the full index of everyone named (src/data/people-all.json), not hand-written. */
+  minor?: boolean;
+  /** Verses naming them. */
+  n?: number;
+  g?: "M" | "F";
+  /** Tribe, for those the index places in one. */
+  group?: string;
 }
 
 export const PEOPLE: Person[] = [

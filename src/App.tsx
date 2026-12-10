@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { loadAllPeople } from './data/peopleAll';
 import { useStore, type View } from './store';
 import { Reader } from './views/Reader';
 import { TopicsView } from './views/TopicsView';
@@ -207,6 +208,12 @@ export function App() {
       const n = NAV.find((x) => x.id === id)!;
       return { id, label: n.label, icon: <n.Icon />, active: view === id, onSelect: () => go(id) };
     });
+
+  // The full index of people loads once the app is up (about a megabyte).
+  useEffect(() => {
+    const t = setTimeout(() => loadAllPeople(), 300);
+    return () => clearTimeout(t);
+  }, []);
 
   // Hash routing (#map, #timeline …) so views can be bookmarked.
   useEffect(() => {

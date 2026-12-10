@@ -865,3 +865,7 @@ body:has(.picker-wrap) .theme-fab { opacity: 0; pointer-events: none; }
 /* Whatever the cause, never let the page show through below the bar: its colour carries on down. */
 .rail::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 120px; background: inherit; pointer-events: none; }
 @media (min-width: 761px) and (min-height: 501px) { .rail::after { display: none; } }
+
+.graph-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font-size: 14px; pointer-events: none; }
+.refs-inline { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
+.source-note { margin: 10px 0 0; font-size: 11.5px; color: var(--ink-3); }

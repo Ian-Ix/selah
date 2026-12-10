@@ -56,6 +56,10 @@ function PersonBody({ id, view }: { id: string; view: string }) {
         <dt>When</dt><dd>{personTime(id)}</dd>
         {p.place && (<><dt>Associated with</dt><dd>{placeName(p.place)}</dd></>)}
         {p.aliases && (<><dt>Also called</dt><dd>{p.aliases.join(', ')}</dd></>)}
+        {p.group && (<><dt>Tribe</dt><dd>{p.group.replace(/^Tribe of /, '')}</dd></>)}
+        {p.minor && p.refs.length > 0 && (
+          <><dt>Named in</dt><dd className="refs-inline">{p.refs.map((r) => <VerseRef key={r} refStr={r} />)}{(p.n ?? 0) > p.refs.length && <span className="muted"> and {(p.n ?? 0) - p.refs.length} more</span>}</dd></>
+        )}
       </dl>
       <Jump f={{ kind: 'person', id }} except={view} />
       {rels.length > 0 && (
@@ -84,6 +88,7 @@ function PersonBody({ id, view }: { id: string; view: string }) {
           </div>
         </>
       )}
+      {p.minor && <p className="source-note">From Theographic Bible Metadata (CC BY-SA) and Easton’s Bible Dictionary.</p>}
       {evs.length > 0 && (
         <>
           <div className="sec">Events</div>
