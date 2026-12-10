@@ -862,12 +862,6 @@ select.select {
 /* The theme button steps aside while the book and chapter picker is open. */
 body:has(.picker-wrap) .theme-fab { opacity: 0; pointer-events: none; }
 
-/* iPhone home-screen apps with a see-through status bar size the page as if the status bar were
-   not there, leaving a strip of that height empty below the bottom bar. Stretch the app by that
-   much so the bar sits on the screen's bottom edge. */
-@media (display-mode: standalone) {
-  .app { bottom: auto; height: calc(100% + var(--safe-t)); }
-}
 /* Whatever the cause, never let the page show through below the bar: its colour carries on down. */
 .rail::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 120px; background: inherit; pointer-events: none; }
 @media (min-width: 761px) and (min-height: 501px) { .rail::after { display: none; } }
