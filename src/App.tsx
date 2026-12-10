@@ -41,7 +41,12 @@ function useResolvedTheme() {
     document.documentElement.dataset.theme = resolved;
     // The phone's status bar takes its colour from theme-color: follow the app's theme, not the system's.
     const c = resolved === 'dark' ? '#101216' : '#f6f3ec';
-    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', c));
+    // A fresh tag rather than an edited one: iPhone home-screen apps notice a new tag more reliably.
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
+    const m = document.createElement('meta');
+    m.name = 'theme-color';
+    m.content = c;
+    document.head.appendChild(m);
   }, [resolved]);
   return resolved;
 }
