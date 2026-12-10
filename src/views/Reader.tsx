@@ -597,8 +597,8 @@ export function Reader() {
           <button className="chip ctx-btn" aria-pressed={panel} onClick={() => (panel ? closePanel() : setPanel(true))} title="People and places, original languages and commentaries for this chapter">
             <IconCompass /> Context
           </button>
-          <button className="icon-btn" onClick={prev} aria-label="Previous chapter"><IconChevronL /></button>
-          <button className="icon-btn" onClick={next} aria-label="Next chapter"><IconChevronR /></button>
+          <button className="icon-btn prev-ch" onClick={prev} aria-label="Previous chapter"><IconChevronL /></button>
+          <button className="icon-btn next-ch" onClick={next} aria-label="Next chapter"><IconChevronR /></button>
           <span className="grow" />
           {/* Translation, the side-by-side toggle, and (when it is on) the second translation, on one line. */}
           <div className={`tr-row ${compareWith ? 'comparing' : ''}`}>

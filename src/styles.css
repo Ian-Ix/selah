@@ -846,3 +846,15 @@ select.select {
   /* The header's own Context button gives way to the dome. */
   .ctx-btn { display: none !important; }
 }
+
+/* Upright phones: the header starts a little lower (clear of Safari's blur under the status bar),
+   with the chapter name centred between its previous and next arrows. */
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+  .reader-main > .toolbar { padding: calc(16px + var(--safe-t)) 12px 8px !important; justify-content: center; column-gap: 2px; }
+  .reader-main > .toolbar > .prev-ch { order: 1; }
+  .reader-main > .toolbar > .ref-btn { order: 2; }
+  .reader-main > .toolbar > .next-ch { order: 3; }
+  .reader-main > .toolbar > .grow { display: none; }
+  .reader-main > .toolbar > .tr-row { order: 4; }
+  .theme-fab { top: calc(18px + var(--safe-t)); }
+}
