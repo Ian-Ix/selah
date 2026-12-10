@@ -17,7 +17,7 @@ import { alignBsb, getChapterWords, splitWords, type Tok } from '../lib/words';
 import { Peek } from '../components/Peek';
 import { KeyCard } from '../components/KeyCard';
 import { KeyError, trackFums } from '../lib/licensed';
-import { IconCheck, IconChevronL, IconChevronR, IconClose, IconCompass, IconSearch } from '../components/Icons';
+import { IconChevronL, IconChevronR, IconClose, IconColumns, IconCompass, IconSearch } from '../components/Icons';
 import type { StudyTab } from '../store';
 
 function useChapter(translation: string, book: string, chapter: number) {
@@ -583,31 +583,34 @@ export function Reader() {
           <button className="icon-btn" onClick={prev} aria-label="Previous chapter"><IconChevronL /></button>
           <button className="icon-btn" onClick={next} aria-label="Next chapter"><IconChevronR /></button>
           <span className="grow" />
-          <select className="select" value={translation} onChange={(e) => setTranslation(e.target.value)} aria-label="Translation">
-            {TRANSLATIONS.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.short} — {t.name}{t.provider && !keys[t.provider] ? ' (free key needed)' : ''}
-              </option>
-            ))}
-          </select>
-          <button
-            className="chip check-chip"
-            role="checkbox"
-            aria-checked={!!compareWith}
-            title="Show a second translation side by side"
-            onClick={() => setCompare(compareWith ? null : translation === 'eng_kjv' ? 'BSB' : 'eng_kjv')}
-          >
-            <span className="box">{compareWith && <IconCheck />}</span> Compare
-          </button>
-          {compareWith && (
-            <select className="select" value={compareWith} onChange={(e) => setCompare(e.target.value)} aria-label="Compare with">
+          {/* Translation, the side-by-side toggle, and (when it is on) the second translation, on one line. */}
+          <div className={`tr-row ${compareWith ? 'comparing' : ''}`}>
+            <select className="select" value={translation} onChange={(e) => setTranslation(e.target.value)} aria-label="Translation">
               {TRANSLATIONS.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.short} — {t.name}{t.provider && !keys[t.provider] ? ' (free key needed)' : ''}
                 </option>
               ))}
             </select>
-          )}
+            <button
+              className="icon-btn"
+              aria-pressed={!!compareWith}
+              title={compareWith ? 'Stop comparing' : 'Compare with a second translation side by side'}
+              aria-label="Compare translations side by side"
+              onClick={() => setCompare(compareWith ? null : translation === 'eng_kjv' ? 'BSB' : 'eng_kjv')}
+            >
+              <IconColumns />
+            </button>
+            {compareWith && (
+              <select className="select" value={compareWith} onChange={(e) => setCompare(e.target.value)} aria-label="Compare with">
+                {TRANSLATIONS.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.short} — {t.name}{t.provider && !keys[t.provider] ? ' (free key needed)' : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
         <div className={`page scroll-y ${compareWith ? 'compare' : ''}`} ref={pageRef} onScroll={onPageScroll}>
           <AnimatePresence mode="wait">

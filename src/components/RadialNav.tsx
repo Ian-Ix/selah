@@ -37,7 +37,9 @@ export function RadialNav({
   const toggle = () => {
     if (open) return setOpen(false);
     const r = btn.current?.getBoundingClientRect();
-    if (r) setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 - 4 });
+    // The fan is centred on the button, lifted just enough that the lowest choice and its name
+    // stay on screen.
+    if (r) setOrigin({ x: r.left + r.width / 2, y: Math.min(r.top + r.height / 2 - 4, window.innerHeight - 78) });
     setOpen(true);
   };
 
@@ -49,9 +51,11 @@ export function RadialNav({
     return () => window.removeEventListener('keydown', key);
   }, [open]);
 
-  // Arc above the button: angles in degrees from the positive x axis (-90 is straight up).
-  const angles = side === 'left' ? [-128, -86, -44] : [-52, -94, -136];
-  const R = 100;
+  // An even arc around the button, from just left of straight up round toward the middle of the
+  // screen: angles in degrees from the positive x axis (-90 is straight up), 60° apart so the
+  // buttons and their names never touch.
+  const angles = side === 'left' ? [-110, -50, 10] : [-70, -130, 170];
+  const R = 96;
   const spots = items.map((_, i) => {
     const a = ((angles[i] ?? -90) * Math.PI) / 180;
     const x = Math.cos(a) * R;

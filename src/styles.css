@@ -225,10 +225,11 @@ input, select { font: inherit; color: inherit; font-size: 16px; }
 .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
 .chip:disabled { opacity: 0.45; cursor: default; }
 .ctx-btn svg { width: 16px; height: 16px; }
-.check-chip .box { display: grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid var(--ink-3); border-radius: 5px; }
-.check-chip .box svg { width: 13px; height: 13px; stroke-width: 2.4; }
-.check-chip[aria-checked='true'] { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
-.check-chip[aria-checked='true'] .box { border-color: var(--accent); background: var(--accent); color: #fff; }
+.tr-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tr-row .icon-btn { flex: none; }
+/* While comparing, the two translation pickers share the line and show the short names first. */
+.tr-row.comparing .select { flex: 1 1 0; min-width: 0; max-width: 260px; }
+@media (max-width: 760px) { .tr-row { flex: 1 1 100%; } .tr-row .select { flex: 1 1 0; min-width: 0; } }
 .cm-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 /* Commentaries view */
 .cmv-item { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: none; text-align: left; color: var(--ink); }
