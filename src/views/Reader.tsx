@@ -63,7 +63,7 @@ function effectiveTranslation(id: string, book: string) {
 /* ------------------------------------------------------------------ */
 
 function ChapterText({
-  translation, book, chapter, onTarget, onLeave, onVerse, opts, wordMode, wordSel, onWord,
+  translation, book, chapter, onTarget, onLeave, onVerse, opts, wordMode, wordSel, onWord, verseTap,
 }: {
   translation: string; book: string; chapter: number;
   onTarget: (t: Target, el: HTMLElement, click: boolean) => void;
@@ -73,6 +73,8 @@ function ChapterText({
   wordMode: boolean;
   wordSel: WordSel | null;
   onWord: (s: WordSel) => void;
+  /** While the Commentary tab is open, a tap anywhere on a verse opens its commentary. */
+  verseTap: boolean;
 }) {
   const tr = effectiveTranslation(translation, book);
   const { data, error } = useChapter(tr, book, chapter);
@@ -121,7 +123,13 @@ function ChapterText({
         return (
           <span key={v.number}>
             {v.heading && <h3>{v.heading}</h3>}
-            <span id={`v-${tr}-${v.number}`} className={`verse ${v.poetry ? 'poetry' : ''} ${hl ? 'hl' : ''} ${selected === v.number ? 'sel' : ''} ${v.jesus ? 'jesus' : ''}`}>
+            <span id={`v-${tr}-${v.number}`} className={`verse ${v.poetry ? 'poetry' : ''} ${hl ? 'hl' : ''} ${selected === v.number ? 'sel' : ''} ${v.jesus ? 'jesus' : ''} ${verseTap ? 'tappable' : ''}`}
+              onClick={verseTap ? (e) => {
+                // Buttons inside the verse (its number, footnotes) do their own thing; selecting text is not a tap.
+                if ((e.target as HTMLElement).closest('button, a')) return;
+                if (window.getSelection()?.toString()) return;
+                onVerse(v.number);
+              } : undefined}>
               <button className="vnum" onClick={() => onVerse(v.number)} aria-label={`Verse ${v.number}: commentary`}>{v.number}</button>
               {wordMode && <VerseWords text={v.text} verse={v.number} book={book} chapter={chapter} translation={tr} toks={words?.[v.number]} sel={wordSel} onWord={onWord} />}
               {segs.map((s, i) =>
@@ -453,7 +461,9 @@ export function Reader() {
   // Words in the text are selectable while the Original languages tab is open; otherwise people
   // and places are linked.
   const wordMode = panel && tab === 'word';
-  const opts = useMemo(() => ({ entities: !wordMode }), [wordMode]);
+  // People and places are linked in the text only while their own tab is open.
+  const opts = useMemo(() => ({ entities: panel && tab === 'places' }), [panel, tab]);
+  const verseTap = panel && tab === 'commentary';
   useEffect(() => {
     if (!wordMode) setWordSel(null);
   }, [wordMode]);
@@ -625,7 +635,7 @@ export function Reader() {
                 <div className="page-inner">
                   <h1 className="chapter-title">{b.name} {b.chapters > 1 ? chapter : ''}</h1>
                   <p className="chapter-sub">{b.genre} · {b.author} · {trName(effectiveTranslation(translation, book))}</p>
-                  <ChapterText translation={translation} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} />
+                  <ChapterText translation={translation} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} verseTap={verseTap} />
                 </div>
               )}
               {compareWith && (
@@ -638,7 +648,7 @@ export function Reader() {
                     {[translation, compareWith].map((t) => (
                       <div key={t}>
                         <div className="col-head">{TRANSLATIONS.find((x) => x.id === effectiveTranslation(t, book))?.name}</div>
-                        <ChapterText translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} />
+                        <ChapterText translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} verseTap={verseTap} />
                       </div>
                     ))}
                   </div>

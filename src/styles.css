@@ -761,3 +761,7 @@ select.select {
 /* Headings that start in the top right corner leave room for the theme button. */
 .words-list h1, .topics-title { margin-right: 52px !important; }
 @media (hover: hover) { .cmv-item:hover { background: var(--accent-soft); } }
+
+/* Commentary tab open: the whole verse is a tap target. */
+.verse.tappable { cursor: pointer; border-radius: 4px; transition: background 0.15s; }
+@media (hover: hover) { .verse.tappable:hover { background: var(--accent-soft); } }
