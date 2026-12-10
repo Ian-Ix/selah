@@ -108,7 +108,25 @@ function usePortSide(): 'left' | 'right' | null {
   return side;
 }
 
+/** The phone bar (Almanac · Read · Study) is showing: an upright phone, or one held sideways. */
+function usePhoneBar() {
+  const q = '(max-width: 760px), (orientation: landscape) and (max-height: 500px)';
+  const [on, setOn] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const upd = () => setOn(mq.matches);
+    mq.addEventListener('change', upd);
+    window.addEventListener('resize', upd);
+    return () => {
+      mq.removeEventListener('change', upd);
+      window.removeEventListener('resize', upd);
+    };
+  }, []);
+  return on;
+}
+
 export function App() {
+  const phoneBar = usePhoneBar();
   const port = usePortSide();
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
@@ -149,29 +167,47 @@ export function App() {
       <div className={`app ${port ? `sideways rail-${port}` : ''}`}>
         <nav className="rail" aria-label="Sections">
           <div className="brand" title="Selah"><Logo /></div>
-          {NAV.map(({ id, label, Icon }) => (
-            <button key={id} className={`nav-btn nav-${id}`} aria-current={view === id ? 'page' : undefined} onClick={() => go(id)}>
-              {view === id && <motion.span layoutId="navpill" className="pill" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
-              {id === 'read' ? (
-                // On phones Read is the centre of the bottom bar, raised in a bulge above the rest.
-                <span className="orb"><Icon /></span>
-              ) : (
-                <Icon />
-              )}
-              {label}
-            </button>
-          ))}
+          {NAV.map(({ id, label, Icon }) => {
+            // On the phone bar, once you are reading, the big centre button turns gold and becomes
+            // Context: it opens and closes the panel of people and places, original languages and
+            // commentary. Anywhere else it is Read and brings you back to the text.
+            const asCtx = id === 'read' && phoneBar && view === 'read';
+            return (
+              <button
+                key={id}
+                className={`nav-btn nav-${id} ${asCtx ? 'as-ctx' : ''}`}
+                aria-current={view === id ? 'page' : undefined}
+                aria-pressed={asCtx ? panelOpen : undefined}
+                aria-label={asCtx ? 'Context: people and places, original languages, commentary' : undefined}
+                onClick={() => (asCtx ? setPanel(!panelOpen) : go(id))}
+              >
+                {view === id && <motion.span layoutId="navpill" className="pill" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
+                {id === 'read' ? (
+                  // On phones Read is the centre of the bottom bar, raised in a bulge above the rest.
+                  <span className="orb">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={asCtx ? 'ctx' : 'read'}
+                        initial={{ rotate: -90, scale: 0.5, opacity: 0 }}
+                        animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                        exit={{ rotate: 90, scale: 0.5, opacity: 0 }}
+                        transition={{ duration: 0.22 }}
+                        style={{ display: 'grid', placeItems: 'center' }}
+                      >
+                        {asCtx ? <IconCompass /> : <Icon />}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
+                ) : (
+                  <Icon />
+                )}
+                {asCtx ? 'Context' : label}
+              </button>
+            );
+          })}
           <RadialNav className="nav-ctx" side="left" label="Almanac" icon={<IconGlobe />} items={group(CONTEXT_GROUP)} />
           <RadialNav className="nav-study" side="right" label="Study" icon={<IconStudy />} items={group(STUDY_GROUP)} />
-          {/* Behind Read, a dome rising from the bar. In the reader on an upright phone it is also the
-              Context button, opening the panel of people and places, original languages and commentary. */}
-          {view === 'read' && !port ? (
-            <button className="bump dome" aria-pressed={panelOpen} aria-label="Context: people and places, original languages, commentary" onClick={() => setPanel(!panelOpen)}>
-              <IconCompass />
-            </button>
-          ) : (
-            <span className="bump" aria-hidden />
-          )}
+          <span className="bump" aria-hidden />
         </nav>
         <main className="main">
           <AnimatePresence mode="wait">

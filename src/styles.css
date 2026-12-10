@@ -835,15 +835,7 @@ select.select {
   /* A thinner bar: the buttons sit low, just clear of the home indicator. */
   .rail { padding-top: 2px; padding-bottom: max(2px, calc(var(--safe-b) - 18px)); }
   .rail .nav-btn { padding-top: 6px; padding-bottom: 4px; }
-  /* In the reader the dome behind Read is the Context button, its compass peeking above Read. */
-  .rail .bump.dome {
-    width: 124px; height: 64px; padding: 7px 0 0; display: flex; justify-content: center; align-items: flex-start;
-    border-radius: 62px 62px 0 0 / 64px 64px 0 0; color: var(--ink-3); pointer-events: auto; cursor: pointer;
-    transition: color 0.2s var(--ease), background 0.2s var(--ease);
-  }
-  .rail .bump.dome svg { width: 19px; height: 19px; }
-  .rail .bump.dome[aria-pressed='true'] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel-solid)); }
-  /* The header's own Context button gives way to the dome. */
+  /* The header's own Context button gives way to the bar's. */
   .ctx-btn { display: none !important; }
 }
 
@@ -858,3 +850,11 @@ select.select {
   .reader-main > .toolbar > .tr-row { order: 4; }
   .theme-fab { top: calc(18px + var(--safe-t)); }
 }
+
+/* Phone bar in the reader: Read becomes Context, in gold so the change is plain. */
+.nav-read.as-ctx { color: #a8780e !important; }
+:root[data-theme='dark'] .nav-read.as-ctx { color: #e0b84a !important; }
+.nav-read.as-ctx .orb { background: linear-gradient(140deg, #e3b23c, #a8700c) !important; box-shadow: 0 6px 16px rgba(168, 112, 12, 0.34) !important; transition: background 0.3s var(--ease), box-shadow 0.3s var(--ease); }
+
+.nav-read.as-ctx[aria-pressed='true'] .orb { box-shadow: 0 0 0 3px var(--panel-solid), 0 0 0 5px rgba(201, 150, 30, 0.6), 0 6px 16px rgba(168, 112, 12, 0.34) !important; }
+@media (orientation: landscape) and (max-height: 500px) { .ctx-btn { display: none !important; } }
