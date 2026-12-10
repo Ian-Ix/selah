@@ -7,7 +7,7 @@ import { WordsView } from './views/WordsView';
 import { CommentariesView } from './views/CommentariesView';
 import { RadialNav } from './components/RadialNav';
 import {
-  IconCommentary, IconCompass, IconMap, IconMoon, IconPeople, IconRead, IconStudy, IconSun, IconTimeline, IconTopics, IconWords, Logo,
+  IconCommentary, IconCompass, IconGlobe, IconMap, IconMoon, IconPeople, IconRead, IconStudy, IconSun, IconTimeline, IconTopics, IconWords, Logo,
 } from './components/Icons';
 
 const MapView = lazy(() => import('./views/MapView'));
@@ -116,6 +116,8 @@ export function App() {
   const peek = useStore((s) => s.peek);
   const resolved = useResolvedTheme();
   const chromeHidden = useStore((s) => s.chromeHidden);
+  const panelOpen = useStore((s) => s.panel);
+  const setPanel = useStore((s) => s.setPanel);
   const peeking = useStore((s) => !!s.focus);
   const go = (id: View) => {
     if (view !== id) peek(null);
@@ -159,9 +161,17 @@ export function App() {
               {label}
             </button>
           ))}
-          <RadialNav className="nav-ctx" side="left" label="Context" icon={<IconCompass />} items={group(CONTEXT_GROUP)} />
+          <RadialNav className="nav-ctx" side="left" label="Almanac" icon={<IconGlobe />} items={group(CONTEXT_GROUP)} />
           <RadialNav className="nav-study" side="right" label="Study" icon={<IconStudy />} items={group(STUDY_GROUP)} />
-          <span className="bump" aria-hidden />
+          {/* Behind Read, a dome rising from the bar. In the reader on an upright phone it is also the
+              Context button, opening the panel of people and places, original languages and commentary. */}
+          {view === 'read' && !port ? (
+            <button className="bump dome" aria-pressed={panelOpen} aria-label="Context: people and places, original languages, commentary" onClick={() => setPanel(!panelOpen)}>
+              <IconCompass />
+            </button>
+          ) : (
+            <span className="bump" aria-hidden />
+          )}
         </nav>
         <main className="main">
           <AnimatePresence mode="wait">

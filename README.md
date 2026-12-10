@@ -26,7 +26,7 @@ npm run build      # production bundle in dist/
 | **Timeline** | Scroll to move through time, zoom with the + / − buttons (or pinch), drag to pan; three panels: events, *what each book describes*, *when each book was written* — with traditional vs. critical dating toggle and a connector showing the gap between events and authorship. |
 | **People** | ~118 people and ~175 sourced relationships (family, conflict, calling/succession, alliances, and *pointing to Christ*: prophets who foretold him and figures who foreshadowed him), laid out through time or in rings around Jesus; hover a person for their relationships in plain sentences; drag, zoom, search, filter; every relation cites its verse. |
 | **Topics** | Soteriology, Christology, Eschatology, Baptism, Dispensationalism & Covenant Theology, Sexual Ethics — each with grouped texts, the major traditions in their own terms, open tensions, and a synthesis. Global search across topics, words, people, places, events. |
-| **Platform** | Responsive (desktop rail ↔ phone bar of Context · Read · Study, where Context and Study open radial menus; safe-area aware), light/dark, installable PWA manifest, offline cache of chapters already read (Cache Storage). |
+| **Platform** | Responsive (desktop rail ↔ phone bar of Almanac · Read · Study, where Almanac and Study open radial menus; safe-area aware), light/dark, installable PWA manifest, offline cache of chapters already read (Cache Storage). |
 
 ## Architecture
 

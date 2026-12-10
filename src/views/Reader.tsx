@@ -462,7 +462,9 @@ export function Reader() {
   const tab = useStore((s) => s.studyTab);
   const setTab = useStore((s) => s.setStudyTab);
   const [wordSel, setWordSel] = useState<WordSel | null>(null);
-  const [panel, setPanel] = useState(() => window.innerWidth > 1100);
+  // Shared with the phone bar, whose Context dome above Read opens and closes it.
+  const panel = useStore((s) => s.panel);
+  const setPanel = useStore((s) => s.setPanel);
   // Words in the text are selectable while the Original languages tab is open; otherwise people
   // and places are linked.
   const wordMode = panel && tab === 'word';

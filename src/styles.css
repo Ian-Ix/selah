@@ -825,3 +825,24 @@ select.select {
 @media (max-width: 760px) and (orientation: portrait) {
   .status-cover { height: calc(var(--safe-t) + 4px); }
 }
+
+/* The app is pinned to the whole screen, so Safari sees a fixed bar along the bottom (and the strip
+   along the top) and extends their colour under its own bars instead of leaving a band or a blur. */
+.app { position: fixed; inset: 0; height: auto; }
+.status-cover { pointer-events: auto; }
+
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+  /* A thinner bar: the buttons sit low, just clear of the home indicator. */
+  .rail { padding-top: 2px; padding-bottom: max(2px, calc(var(--safe-b) - 18px)); }
+  .rail .nav-btn { padding-top: 6px; padding-bottom: 4px; }
+  /* In the reader the dome behind Read is the Context button, its compass peeking above Read. */
+  .rail .bump.dome {
+    width: 124px; height: 64px; padding: 7px 0 0; display: flex; justify-content: center; align-items: flex-start;
+    border-radius: 62px 62px 0 0 / 64px 64px 0 0; color: var(--ink-3); pointer-events: auto; cursor: pointer;
+    transition: color 0.2s var(--ease), background 0.2s var(--ease);
+  }
+  .rail .bump.dome svg { width: 19px; height: 19px; }
+  .rail .bump.dome[aria-pressed='true'] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel-solid)); }
+  /* The header's own Context button gives way to the dome. */
+  .ctx-btn { display: none !important; }
+}

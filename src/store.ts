@@ -31,6 +31,9 @@ interface State {
   /** Where the Commentaries view is: which commentary, book and chapter. */
   commentaryAt: { id: string; book: string; chapter: number } | null;
   openCommentary: (at: { id: string; book: string; chapter: number } | null) => void;
+  /** The reader's Context panel is open (not remembered between visits). */
+  panel: boolean;
+  setPanel: (open: boolean) => void;
   /** The reader's header is scrolled away (the theme button goes with it). */
   chromeHidden: boolean;
   setChromeHidden: (h: boolean) => void;
@@ -72,6 +75,8 @@ export const useStore = create<State>()(
       setStudyTab: (studyTab) => set({ studyTab }),
       commentaryAt: null,
       openCommentary: (commentaryAt) => set({ commentaryAt, view: 'commentaries', focus: null }),
+      panel: typeof window !== 'undefined' && window.innerWidth > 1100,
+      setPanel: (panel) => set({ panel }),
       chromeHidden: false,
       setChromeHidden: (chromeHidden) => set({ chromeHidden }),
       split: 0.45,
