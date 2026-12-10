@@ -4,7 +4,11 @@ import { useStore, type View } from './store';
 import { Reader } from './views/Reader';
 import { TopicsView } from './views/TopicsView';
 import { WordsView } from './views/WordsView';
-import { IconMap, IconMoon, IconPeople, IconRead, IconSun, IconTimeline, IconTopics, IconWords, Logo } from './components/Icons';
+import { CommentariesView } from './views/CommentariesView';
+import { RadialNav } from './components/RadialNav';
+import {
+  IconCommentary, IconCompass, IconMap, IconMoon, IconPeople, IconRead, IconStudy, IconSun, IconTimeline, IconTopics, IconWords, Logo,
+} from './components/Icons';
 
 const MapView = lazy(() => import('./views/MapView'));
 const TimelineView = lazy(() => import('./views/TimelineView'));
@@ -17,7 +21,11 @@ const NAV: { id: View; label: string; Icon: (p: object) => JSX.Element }[] = [
   { id: 'people', label: 'People', Icon: IconPeople },
   { id: 'topics', label: 'Topics', Icon: IconTopics },
   { id: 'words', label: 'Words', Icon: IconWords },
+  { id: 'commentaries', label: 'Commentaries', Icon: IconCommentary },
 ];
+// On phones the bottom bar holds Read and two groups that open as radial menus.
+const CONTEXT_GROUP: View[] = ['map', 'timeline', 'people'];
+const STUDY_GROUP: View[] = ['topics', 'words', 'commentaries'];
 
 function useResolvedTheme() {
   const theme = useStore((s) => s.theme);
@@ -68,6 +76,17 @@ export function App() {
   const setTheme = useStore((s) => s.setTheme);
   const peek = useStore((s) => s.peek);
   const resolved = useResolvedTheme();
+  const chromeHidden = useStore((s) => s.chromeHidden);
+  const peeking = useStore((s) => !!s.focus);
+  const go = (id: View) => {
+    if (view !== id) peek(null);
+    setView(id);
+  };
+  const group = (ids: View[]) =>
+    ids.map((id) => {
+      const n = NAV.find((x) => x.id === id)!;
+      return { id, label: n.label, icon: <n.Icon />, active: view === id, onSelect: () => go(id) };
+    });
 
   // Hash routing (#map, #timeline …) so views can be bookmarked.
   useEffect(() => {
@@ -90,15 +109,7 @@ export function App() {
         <nav className="rail" aria-label="Sections">
           <div className="brand" title="Selah"><Logo /></div>
           {NAV.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              className={`nav-btn nav-${id}`}
-              aria-current={view === id ? 'page' : undefined}
-              onClick={() => {
-                if (view !== id) peek(null);
-                setView(id);
-              }}
-            >
+            <button key={id} className={`nav-btn nav-${id}`} aria-current={view === id ? 'page' : undefined} onClick={() => go(id)}>
               {view === id && <motion.span layoutId="navpill" className="pill" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
               {id === 'read' ? (
                 // On phones Read is the centre of the bottom bar, raised in a bulge above the rest.
@@ -109,12 +120,9 @@ export function App() {
               {label}
             </button>
           ))}
-          <div className="spacer" />
+          <RadialNav className="nav-ctx" side="left" label="Context" icon={<IconCompass />} items={group(CONTEXT_GROUP)} />
+          <RadialNav className="nav-study" side="right" label="Study" icon={<IconStudy />} items={group(STUDY_GROUP)} />
           <span className="bump" aria-hidden />
-          <button className="icon-btn theme-btn" title="Toggle light / dark" onClick={() => setTheme(resolved === 'dark' ? 'light' : 'dark')}>
-            {resolved === 'dark' ? <IconSun /> : <IconMoon />}
-            <span className="theme-label">{resolved === 'dark' ? 'Light' : 'Dark'}</span>
-          </button>
         </nav>
         <main className="main">
           <AnimatePresence mode="wait">
@@ -134,12 +142,32 @@ export function App() {
                   {view === 'people' && <PeopleView />}
                   {view === 'topics' && <TopicsView />}
                   {view === 'words' && <WordsView />}
+                  {view === 'commentaries' && <CommentariesView />}
                 </Suspense>
               </Boundary>
             </motion.div>
           </AnimatePresence>
         </main>
       </div>
+      {/* Light / dark: a sun or a moon in the top right corner. It steps aside with the reader's header. */}
+      <button
+        className={`theme-fab ${chromeHidden && view === 'read' ? 'away' : ''} ${peeking ? 'peeking' : ''}`}
+        title={resolved === 'dark' ? 'Switch to light' : 'Switch to dark'}
+        aria-label={resolved === 'dark' ? 'Switch to light' : 'Switch to dark'}
+        onClick={() => setTheme(resolved === 'dark' ? 'light' : 'dark')}
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={resolved}
+            initial={{ rotate: -90, scale: 0.4, opacity: 0 }}
+            animate={{ rotate: 0, scale: 1, opacity: 1 }}
+            exit={{ rotate: 90, scale: 0.4, opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            {resolved === 'dark' ? <IconSun /> : <IconMoon />}
+          </motion.span>
+        </AnimatePresence>
+      </button>
     </>
   );
 }

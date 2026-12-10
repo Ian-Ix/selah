@@ -17,7 +17,8 @@ import { alignBsb, getChapterWords, splitWords, type Tok } from '../lib/words';
 import { Peek } from '../components/Peek';
 import { KeyCard } from '../components/KeyCard';
 import { KeyError, trackFums } from '../lib/licensed';
-import { IconChevronL, IconChevronR, IconClose, IconColumns, IconPanel, IconSearch } from '../components/Icons';
+import { IconCheck, IconChevronL, IconChevronR, IconClose, IconCompass, IconSearch } from '../components/Icons';
+import type { StudyTab } from '../store';
 
 function useChapter(translation: string, book: string, chapter: number) {
   const [data, setData] = useState<Chapter | null>(null);
@@ -258,6 +259,7 @@ function strip(s: string) {
 
 function CommentaryCard({ id, data, verse }: { id: string; data: CommentaryChapter | null | undefined; verse: number | null }) {
   const meta = COMMENTARIES.find((c) => c.id === id)!;
+  const { book, chapter, openCommentary } = useStore();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [verse]);
   let text: string | undefined;
@@ -289,7 +291,10 @@ function CommentaryCard({ id, data, verse }: { id: string; data: CommentaryChapt
       ) : (
         <>
           <div className={`cm-body ${open ? 'open' : ''}`}>{strip(text!)}</div>
-          {text!.length > 600 && <button className="cm-more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read more'}</button>}
+          <div className="cm-actions">
+            {text!.length > 600 && <button className="cm-more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read more'}</button>}
+            <button className="cm-more" onClick={() => openCommentary({ id, book, chapter })}>Whole chapter in {meta.author.split(' (')[0].replace('Jamieson, Fausset & Brown', 'JFB')} →</button>
+          </div>
         </>
       )}
     </motion.div>
@@ -431,16 +436,27 @@ function SplitHandle({ container, vertical }: { container: RefObject<HTMLDivElem
 
 /* ------------------------------------------------------------------ */
 
+const STUDY_TABS: [StudyTab, string][] = [
+  ['places', 'People & places'],
+  ['word', 'Original languages'],
+  ['commentary', 'Commentary'],
+];
+
 export function Reader() {
   const { book, chapter, translation, compareWith, setTranslation, setCompare, goChapter, selectVerse, keys } = useStore();
   const b = BOOK_BY_ID[book];
   const [picker, setPicker] = useState(false);
-  const [tab, setTab] = useState<'commentary' | 'word' | 'context'>('commentary');
+  const tab = useStore((s) => s.studyTab);
+  const setTab = useStore((s) => s.setStudyTab);
   const [wordSel, setWordSel] = useState<WordSel | null>(null);
-  const wordMode = useStore((s) => s.origWords);
-  const setWordMode = useStore((s) => s.setOrigWords);
   const [panel, setPanel] = useState(() => window.innerWidth > 1100);
-  const [opts, setOpts] = useState({ entities: true });
+  // Words in the text are selectable while the Original languages tab is open; otherwise people
+  // and places are linked.
+  const wordMode = panel && tab === 'word';
+  const opts = useMemo(() => ({ entities: !wordMode }), [wordMode]);
+  useEffect(() => {
+    if (!wordMode) setWordSel(null);
+  }, [wordMode]);
   const [tip, setTip] = useState<TipState | null>(null);
   const hideTimer = useRef<number>();
   const pageRef = useRef<HTMLDivElement>(null);
@@ -470,6 +486,9 @@ export function Reader() {
   const lastY = useRef(0);
   const barRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
+  const setChromeHidden = useStore((s) => s.setChromeHidden);
+  useEffect(() => setChromeHidden(barHidden), [barHidden, setChromeHidden]);
+  useEffect(() => () => setChromeHidden(false), [setChromeHidden]);
   const onPageScroll = () => {
     if (tip) setTip(null);
     const el = pageRef.current;
@@ -527,15 +546,7 @@ export function Reader() {
     setPanel(true);
     setTip(null);
   };
-  // Original words is on only while the panel is open: closing the panel turns it off, and so
-  // does coming back to the reader with the panel closed (as it starts on phones).
   const closePanel = () => setPanel(false);
-  useEffect(() => {
-    if (!panel && wordMode) {
-      setWordMode(false);
-      setWordSel(null);
-    }
-  }, [panel, wordMode, setWordMode]);
   const onVerse = (n: number) => {
     selectVerse(useStore.getState().selectedVerse === n ? null : n);
     setTab('commentary');
@@ -566,6 +577,9 @@ export function Reader() {
           <button className="ref-btn" onClick={() => setPicker(true)}>
             {b.name} {chapter} <small>▾</small>
           </button>
+          <button className="chip ctx-btn" aria-pressed={panel} onClick={() => (panel ? closePanel() : setPanel(true))} title="People and places, original languages and commentaries for this chapter">
+            <IconCompass /> Context
+          </button>
           <button className="icon-btn" onClick={prev} aria-label="Previous chapter"><IconChevronL /></button>
           <button className="icon-btn" onClick={next} aria-label="Next chapter"><IconChevronR /></button>
           <span className="grow" />
@@ -576,30 +590,24 @@ export function Reader() {
               </option>
             ))}
           </select>
-          {compareWith ? (
-            <select className="select" value={compareWith} onChange={(e) => setCompare(e.target.value || null)} aria-label="Compare with">
-              <option value="">No comparison</option>
-              {TRANSLATIONS.map((t) => <option key={t.id} value={t.id}>{t.short}</option>)}
-            </select>
-          ) : (
-            <button className="icon-btn" title="Compare translations" onClick={() => setCompare(translation === 'eng_kjv' ? 'BSB' : 'eng_kjv')}><IconColumns /></button>
-          )}
-          <button className="chip" aria-pressed={opts.entities && !wordMode} disabled={wordMode} title={wordMode ? 'Turn off Original words to link people and places' : undefined} onClick={() => setOpts((o) => ({ ...o, entities: !o.entities }))}>People & places</button>
           <button
-            className="chip"
-            aria-pressed={wordMode}
-            title="Select any word to see the Hebrew or Greek behind it"
-            onClick={() => {
-              setWordMode(!wordMode);
-              if (!wordMode) {
-                setTab('word');
-                setPanel(true);
-              } else setWordSel(null);
-            }}
+            className="chip check-chip"
+            role="checkbox"
+            aria-checked={!!compareWith}
+            title="Show a second translation side by side"
+            onClick={() => setCompare(compareWith ? null : translation === 'eng_kjv' ? 'BSB' : 'eng_kjv')}
           >
-            Original words
+            <span className="box">{compareWith && <IconCheck />}</span> Compare
           </button>
-          <button className="icon-btn" title="Study panel" aria-pressed={panel} onClick={() => (panel ? closePanel() : setPanel(true))}><IconPanel /></button>
+          {compareWith && (
+            <select className="select" value={compareWith} onChange={(e) => setCompare(e.target.value)} aria-label="Compare with">
+              {TRANSLATIONS.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.short} — {t.name}{t.provider && !keys[t.provider] ? ' (free key needed)' : ''}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <div className={`page scroll-y ${compareWith ? 'compare' : ''}`} ref={pageRef} onScroll={onPageScroll}>
           <AnimatePresence mode="wait">
@@ -655,24 +663,23 @@ export function Reader() {
             transition={{ duration: 0.25 }}
           >
             <div className="tabs" role="tablist">
-              {(['commentary', 'word', 'context'] as const).map((t) => (
+              {STUDY_TABS.map(([t, label]) => (
                 <button key={t} role="tab" className="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
                   {tab === t && <motion.span layoutId="tabpill" className="pill" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
-                  {t === 'commentary' ? 'Commentary' : t === 'word' ? 'Word study' : 'Context'}
+                  {label}
                 </button>
               ))}
               {narrow && <button className="icon-btn" onClick={closePanel} aria-label="Close panel"><IconClose /></button>}
             </div>
             <div className="side-body scroll-y">
               {tab === 'commentary' && <CommentaryPanel />}
-              {tab === 'word' && (wordSel && wordMode ? <WordPanel sel={wordSel} /> : (
+              {tab === 'word' && (wordSel ? <WordPanel sel={wordSel} /> : (
                 <div className="side-empty">
                   <span className="serif">Original languages</span>
-                  {wordMode ? 'Click any word in the text to see the Hebrew or Greek behind it.' : 'Turn on Original words, then click any word in the text to see the Hebrew or Greek behind it.'}
-                  {!wordMode && <div style={{ marginTop: 14 }}><button className="btn primary" onClick={() => setWordMode(true)}>Turn on Original words</button></div>}
+                  While this tab is open, tap any word in the text to see the Hebrew or Greek behind it.
                 </div>
               ))}
-              {tab === 'context' && <ChapterContext />}
+              {tab === 'places' && <ChapterContext />}
             </div>
           </motion.aside>
         )}

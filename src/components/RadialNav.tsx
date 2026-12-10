@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { IconClose } from './Icons';
+
+export interface RadialItem {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  active?: boolean;
+  onSelect: () => void;
+}
+
+/**
+ * A bottom-bar button that holds several destinations. Tapping it dims the screen and fans its
+ * buttons out in an arc above it; tapping one goes there, tapping anywhere else folds them back.
+ * `side` says which way the arc leans so it stays on screen ("left" leans right, toward the middle).
+ */
+export function RadialNav({
+  label,
+  icon,
+  items,
+  side,
+  className = '',
+}: {
+  label: string;
+  icon: ReactNode;
+  items: RadialItem[];
+  side: 'left' | 'right';
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
+  const active = items.some((i) => i.active);
+
+  const toggle = () => {
+    if (open) return setOpen(false);
+    const r = btn.current?.getBoundingClientRect();
+    if (r) setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 - 4 });
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', key);
+    window.addEventListener('resize', () => setOpen(false), { once: true });
+    return () => window.removeEventListener('keydown', key);
+  }, [open]);
+
+  // Arc above the button: angles in degrees from the positive x axis (-90 is straight up).
+  const angles = side === 'left' ? [-128, -86, -44] : [-52, -94, -136];
+  const R = 100;
+  const spots = items.map((_, i) => {
+    const a = ((angles[i] ?? -90) * Math.PI) / 180;
+    const x = Math.cos(a) * R;
+    const y = Math.sin(a) * R;
+    if (!origin) return { x, y };
+    // Keep each button on screen.
+    const minX = 36 - origin.x, maxX = window.innerWidth - 36 - origin.x;
+    return { x: Math.min(maxX, Math.max(minX, x)), y };
+  });
+
+  return (
+    <>
+      <button
+        ref={btn}
+        className={`nav-btn nav-group ${className}`}
+        aria-current={active ? 'page' : undefined}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={toggle}
+      >
+        {icon}
+        {label}
+      </button>
+      {createPortal(
+        <AnimatePresence>
+          {open && origin && (
+            <motion.div
+              className="radial"
+              role="menu"
+              aria-label={label}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.2, delay: 0.05 } }}
+              transition={{ duration: 0.22 }}
+              onClick={() => setOpen(false)}
+            >
+              {/* A disc grows from the button behind the choices: the "opening". */}
+              <motion.span
+                className="radial-disc"
+                style={{ left: origin.x, top: origin.y }}
+                initial={{ scale: 0.2, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.2, opacity: 0 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              />
+              {items.map((it, i) => (
+                <motion.button
+                  key={it.id}
+                  role="menuitem"
+                  className={`radial-item ${it.active ? 'on' : ''}`}
+                  style={{ left: origin.x, top: origin.y }}
+                  initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
+                  animate={{ x: spots[i].x, y: spots[i].y, scale: 1, opacity: 1 }}
+                  exit={{ x: 0, y: 0, scale: 0.3, opacity: 0, transition: { duration: 0.18 } }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24, delay: 0.04 * i }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpen(false);
+                    it.onSelect();
+                  }}
+                >
+                  <span className="radial-dot">{it.icon}</span>
+                  <span className="radial-label">{it.label}</span>
+                </motion.button>
+              ))}
+              <motion.button
+                className="radial-close"
+                style={{ left: origin.x, top: origin.y }}
+                aria-label={`Close ${label}`}
+                initial={{ rotate: -90, scale: 0.6 }}
+                animate={{ rotate: 0, scale: 1 }}
+                exit={{ rotate: -90, scale: 0.6 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+              >
+                <IconClose />
+              </motion.button>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  );
+}

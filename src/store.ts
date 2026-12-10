@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Ref } from './lib/refs';
 
-export type View = 'read' | 'map' | 'timeline' | 'people' | 'topics' | 'words';
+export type View = 'read' | 'map' | 'timeline' | 'people' | 'topics' | 'words' | 'commentaries';
+/** Tabs of the reader's context panel. */
+export type StudyTab = 'places' | 'word' | 'commentary';
 
 export type Focus =
   | { kind: 'person'; id: string }
@@ -23,9 +25,15 @@ interface State {
   commentaries: string[];
   focus: Focus | null; // detail sheet ("peek") contents
   topic: string | null;
-  /** Reader mode in which any word can be selected to see the Hebrew or Greek behind it. */
-  origWords: boolean;
-  setOrigWords: (on: boolean) => void;
+  /** The context panel tab last open (it opens there next time). */
+  studyTab: StudyTab;
+  setStudyTab: (t: StudyTab) => void;
+  /** Where the Commentaries view is: which commentary, book and chapter. */
+  commentaryAt: { id: string; book: string; chapter: number } | null;
+  openCommentary: (at: { id: string; book: string; chapter: number } | null) => void;
+  /** The reader's header is scrolled away (the theme button goes with it). */
+  chromeHidden: boolean;
+  setChromeHidden: (h: boolean) => void;
   /** Share of the reader the study panel takes on phones and tablets (0.2 to 0.8). */
   split: number;
   setSplit: (f: number) => void;
@@ -60,8 +68,12 @@ export const useStore = create<State>()(
       commentaries: ['matthew-henry', 'adam-clarke', 'scofield', 'catena', 'tyndale'],
       focus: null,
       topic: null,
-      origWords: false,
-      setOrigWords: (origWords) => set({ origWords }),
+      studyTab: 'places',
+      setStudyTab: (studyTab) => set({ studyTab }),
+      commentaryAt: null,
+      openCommentary: (commentaryAt) => set({ commentaryAt, view: 'commentaries', focus: null }),
+      chromeHidden: false,
+      setChromeHidden: (chromeHidden) => set({ chromeHidden }),
       split: 0.45,
       setSplit: (f) => set({ split: Math.min(0.8, Math.max(0.2, f)) }),
       keys: { esv: '', apiBible: '' },
@@ -98,7 +110,8 @@ export const useStore = create<State>()(
         commentaries: s.commentaries,
         view: s.view,
         keys: s.keys,
-        origWords: s.origWords,
+        studyTab: s.studyTab,
+        commentaryAt: s.commentaryAt,
         split: s.split,
       }),
       merge: (persisted, current) => {

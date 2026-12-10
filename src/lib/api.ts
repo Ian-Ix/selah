@@ -128,3 +128,18 @@ export async function getPassage(translation: string, book: string, chapter: num
   if (from === undefined) return ch.verses;
   return ch.verses.filter((v) => v.number >= from && v.number <= (to ?? from));
 }
+
+export interface CommentaryBook {
+  id: string;
+  name: string;
+  /** The commentary's introduction to the whole book, when it has one. */
+  introduction?: string;
+  firstChapterNumber: number;
+  lastChapterNumber: number;
+}
+
+/** The books a commentary covers, in canonical order. */
+export async function getCommentaryBooks(id: string): Promise<CommentaryBook[]> {
+  const raw = await getJson<{ books: (CommentaryBook & { order: number })[] }>(`${BASE}/c/${id}/books.json`);
+  return raw.books.slice().sort((a, b) => a.order - b.order);
+}
