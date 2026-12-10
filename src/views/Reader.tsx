@@ -63,7 +63,7 @@ function effectiveTranslation(id: string, book: string) {
 /* ------------------------------------------------------------------ */
 
 function ChapterText({
-  translation, book, chapter, onTarget, onLeave, onVerse, opts, wordMode, wordSel, onWord, verseTap,
+  translation, book, chapter, onTarget, onLeave, onVerse, opts, wordMode, wordSel, onWord, verseTap, pair,
 }: {
   translation: string; book: string; chapter: number;
   onTarget: (t: Target, el: HTMLElement, click: boolean) => void;
@@ -75,6 +75,10 @@ function ChapterText({
   onWord: (s: WordSel) => void;
   /** While the Commentary tab is open, a tap anywhere on a verse opens its commentary. */
   verseTap: boolean;
+  /** Comparing on an upright screen: which of the two translations this is (0 or 1). Its verses are
+   *  laid out in alternate rows of a shared grid, so each verse of one is followed by the same verse
+   *  of the other. */
+  pair?: 0 | 1;
 }) {
   const tr = effectiveTranslation(translation, book);
   const { data, error } = useChapter(tr, book, chapter);
@@ -121,8 +125,9 @@ function ChapterText({
         const segs = wordMode ? [] : annotate(v.text, book, chapter, opts);
         const hl = highlight && v.number >= highlight.from && v.number <= highlight.to;
         return (
-          <span key={v.number}>
-            {v.heading && <h3>{v.heading}</h3>}
+          <span key={v.number} className={pair !== undefined ? `vpair p${pair}` : undefined} style={pair !== undefined ? { gridRow: v.number * 2 + pair } : undefined}>
+            {v.heading && pair !== 1 && <h3>{v.heading}</h3>}
+            {pair !== undefined && v === data.verses[0] && <span className="tr-tag">{meta?.short ?? tr}</span>}
             <span id={`v-${tr}-${v.number}`} className={`verse ${v.poetry ? 'poetry' : ''} ${hl ? 'hl' : ''} ${selected === v.number ? 'sel' : ''} ${v.jesus ? 'jesus' : ''} ${verseTap ? 'tappable' : ''}`}
               onClick={verseTap ? (e) => {
                 // Buttons inside the verse (its number, footnotes) do their own thing; selecting text is not a tap.
@@ -644,6 +649,14 @@ export function Reader() {
                     <h1 className="chapter-title">{b.name} {b.chapters > 1 ? chapter : ''}</h1>
                     <p className="chapter-sub">Comparing translations</p>
                   </div>
+                  {portrait ? (
+                    // Upright: one column, each verse followed by the same verse in the other translation.
+                    <div className="page-inner interleave">
+                      {[translation, compareWith].map((t, i) => (
+                        <ChapterText key={t} pair={i as 0 | 1} translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} verseTap={verseTap} />
+                      ))}
+                    </div>
+                  ) : (
                   <div className="page-inner">
                     {[translation, compareWith].map((t) => (
                       <div key={t}>
@@ -652,6 +665,7 @@ export function Reader() {
                       </div>
                     ))}
                   </div>
+                  )}
                 </>
               )}
               <div className="page-inner" style={{ display: 'block' }}>
