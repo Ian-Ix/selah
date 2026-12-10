@@ -858,3 +858,6 @@ select.select {
 
 .nav-read.as-ctx[aria-pressed='true'] .orb { box-shadow: 0 0 0 3px var(--panel-solid), 0 0 0 5px rgba(201, 150, 30, 0.6), 0 6px 16px rgba(168, 112, 12, 0.34) !important; }
 @media (orientation: landscape) and (max-height: 500px) { .ctx-btn { display: none !important; } }
+
+/* The theme button steps aside while the book and chapter picker is open. */
+body:has(.picker-wrap) .theme-fab { opacity: 0; pointer-events: none; }
