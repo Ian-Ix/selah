@@ -39,6 +39,9 @@ function useResolvedTheme() {
   const resolved = theme === 'system' ? (sys ? 'dark' : 'light') : theme;
   useEffect(() => {
     document.documentElement.dataset.theme = resolved;
+    // The phone's status bar takes its colour from theme-color: follow the app's theme, not the system's.
+    const c = resolved === 'dark' ? '#101216' : '#f6f3ec';
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', c));
   }, [resolved]);
   return resolved;
 }
@@ -149,6 +152,9 @@ export function App() {
           </AnimatePresence>
         </main>
       </div>
+      {/* A solid strip behind the phone's status bar, so text scrolling up there disappears under a clean
+          edge instead of showing through the system's blur. */}
+      <div className="status-cover" aria-hidden />
       {/* Light / dark: a sun or a moon in the top right corner. It steps aside with the reader's header. */}
       <button
         className={`theme-fab ${chromeHidden && view === 'read' ? 'away' : ''} ${peeking ? 'peeking' : ''}`}

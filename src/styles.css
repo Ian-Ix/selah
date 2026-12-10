@@ -765,3 +765,5 @@ select.select {
 /* Commentary tab open: the whole verse is a tap target. */
 .verse.tappable { cursor: pointer; border-radius: 4px; transition: background 0.15s; }
 @media (hover: hover) { .verse.tappable:hover { background: var(--accent-soft); } }
+
+.status-cover { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); background: var(--bg); z-index: 24; pointer-events: none; }
