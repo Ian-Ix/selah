@@ -9,6 +9,7 @@ import { parseHumanRef } from '../lib/refs';
 import { EVENTS } from '../data/events';
 import { PERSON_BY_ID } from '../data/people';
 import { usePeopleIndex } from '../data/peopleAll';
+import { GROUP_BY_ID } from '../data/groups';
 import { PLACE_BY_ID } from '../data/places';
 import { ERA_BY_ID } from '../data/eras';
 import { formatYear } from '../data/books';
@@ -365,13 +366,15 @@ function ChapterContext() {
   const found = useMemo(() => {
     const people = new Set<string>();
     const places = new Set<string>();
+    const groups = new Set<string>();
     for (const v of data?.verses ?? []) {
       for (const s of annotate(v.text, book, chapter, { entities: true }, v.number)) {
         if (s.target?.kind === 'person') people.add(s.target.id);
         if (s.target?.kind === 'place') places.add(s.target.id);
+        if (s.target?.kind === 'group') groups.add(s.target.id);
       }
     }
-    return { people: [...people], places: [...places] };
+    return { people: [...people], places: [...places], groups: [...groups] };
   }, [data, book, chapter, indexVersion]);
   const events = EVENTS.filter((e) => e.ref.startsWith(`${book} ${chapter}:`));
   return (
@@ -394,6 +397,12 @@ function ChapterContext() {
       {found.people.length ? (
         <div className="refchips">{found.people.map((id) => <button key={id} className="refchip" onClick={() => peek({ kind: 'person', id })}>{PERSON_BY_ID[id].name}</button>)}</div>
       ) : <div className="muted" style={{ fontSize: 13 }}>No catalogued people named here yet.</div>}
+      {found.groups.length > 0 && (
+        <>
+          <div className="sec">Peoples</div>
+          <div className="refchips">{found.groups.map((id) => <button key={id} className="refchip" style={{ color: 'var(--group)' }} onClick={() => peek({ kind: 'group', id })}>{GROUP_BY_ID[id].name}</button>)}</div>
+        </>
+      )}
       <div className="sec">Places</div>
       {found.places.length ? (
         <div className="refchips">{found.places.map((id) => <button key={id} className="refchip" style={{ color: 'var(--place)' }} onClick={() => showIn('map', { kind: 'place', id })}>{PLACE_BY_ID[id].name}</button>)}</div>

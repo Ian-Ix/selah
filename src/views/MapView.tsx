@@ -6,6 +6,7 @@ import { PLACES, PLACE_BY_ID, ROUTES, type Place } from '../data/places';
 import { ERAS, type EraId } from '../data/eras';
 import { EVENT_BY_ID } from '../data/events';
 import { PERSON_BY_ID } from '../data/people';
+import { GROUP_BY_ID } from '../data/groups';
 import { heightAt, project } from '../lib/terrain';
 import { loadBorderIndex } from '../lib/borders';
 import { softwareRendering } from '../lib/gpu';
@@ -70,6 +71,30 @@ export default function MapView() {
     [glideTo],
   );
 
+  // A people group tied to a realm: show the borders at that period, or the tribal allotments.
+  const groupMap = focus?.kind === 'group' ? GROUP_BY_ID[focus.id]?.map ?? null : null;
+  const setTribesOn = useMap((s) => s.setTribes);
+  useEffect(() => {
+    if (!groupMap || 'place' in groupMap) return;
+    setBorders(true);
+    if ('tribe' in groupMap) {
+      setTribesOn(true);
+      const t = TRIBES.find((x) => x.key === `tribe:${groupMap.tribe}`);
+      if (t) showPolity({ ...t, period: TRIBES_PERIOD });
+      return;
+    }
+    loadBorderIndex().then((ix) => {
+      const i = ix.snapshots.findIndex((s: { id: string }) => s.id === groupMap.snap);
+      if (i >= 0) glideTo(i);
+    });
+  }, [groupMap, setBorders, setTribesOn, glideTo, showPolity]);
+  // Once that period's map has loaded, outline the realm.
+  useEffect(() => {
+    if (!groupMap || !('snap' in groupMap) || snap?.id !== groupMap.snap) return;
+    const p = snap.polities.find((x) => x.key === groupMap.key);
+    if (p) showPolity({ ...p, period: `${snap.label} · ${snap.title}` });
+  }, [groupMap, snap, showPolity]);
+
   // If an event or person was focused, adopt its era.
   useEffect(() => {
     if (focus?.kind === 'event') chooseEra(EVENT_BY_ID[focus.id].era);
@@ -77,12 +102,16 @@ export default function MapView() {
   }, [focus, chooseEra]);
 
   const target = useMemo(() => {
+    if (polity?.anchor && focus?.kind === 'group') {
+      const [x, z] = project(polity.anchor[0], polity.anchor[1]);
+      return new THREE.Vector3(x, Math.max(0, heightAt(polity.anchor[0], polity.anchor[1])), z);
+    }
     if (!focusPlace) return null;
     const p = PLACE_BY_ID[focusPlace];
     if (!p || p.unlocated) return null;
     const [x, z] = project(p.lon, p.lat);
     return new THREE.Vector3(x, Math.max(0, heightAt(p.lon, p.lat)), z);
-  }, [focusPlace]);
+  }, [focusPlace, polity, focus]);
 
   const dimmed = useCallback((p: Place) => era !== 'all' && !p.eras.includes(era), [era]);
   // A chosen period shows only its own places (and whichever one is open).

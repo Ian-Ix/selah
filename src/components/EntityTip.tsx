@@ -2,6 +2,8 @@ import { motion } from 'framer-motion';
 import { PERSON_BY_ID } from '../data/people';
 import { PLACE_BY_ID } from '../data/places';
 import { ERA_BY_ID } from '../data/eras';
+import { GROUP_BY_ID } from '../data/groups';
+import { groupOnMap, groupPlace } from '../lib/groupMap';
 import { eventsAtPlace, personTime, placeName, relationsOf } from '../lib/entities';
 import type { Target } from '../lib/annotate';
 import { useStore } from '../store';
@@ -41,6 +43,20 @@ export function EntityTip({ tip, onEnter, onLeave }: { tip: TipState; onEnter: (
           <button className="btn primary" onClick={() => peek({ kind: 'person', id: p.id })}>Details</button>
           <button className="btn" onClick={() => showIn('people', { kind: 'person', id: p.id })}><IconPeople />Network</button>
           <button className="btn" onClick={() => showIn('timeline', { kind: 'person', id: p.id })}><IconTimeline />Timeline</button>
+        </div>
+      </>
+    );
+  } else if (target.kind === 'group') {
+    const g = GROUP_BY_ID[target.id];
+    const pl = groupPlace(g);
+    body = (
+      <>
+        <div className="tip-kind"><span className="dot" style={{ background: 'var(--group)' }} />People group · {ERA_BY_ID[g.era].name}</div>
+        <h4>{g.name}</h4>
+        <p>{g.summary}</p>
+        <div className="tip-actions">
+          {groupOnMap(g.id) && <button className="btn primary" onClick={() => showIn('map', pl ? { kind: 'place', id: pl } : { kind: 'group', id: g.id })}><IconMap />Show on map</button>}
+          <button className={groupOnMap(g.id) ? 'btn' : 'btn primary'} onClick={() => peek({ kind: 'group', id: g.id })}>Details</button>
         </div>
       </>
     );

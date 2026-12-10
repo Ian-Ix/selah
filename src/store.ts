@@ -9,6 +9,7 @@ export type StudyTab = 'places' | 'word' | 'commentary';
 export type Focus =
   | { kind: 'person'; id: string }
   | { kind: 'place'; id: string }
+  | { kind: 'group'; id: string }
   | { kind: 'event'; id: string }
   | { kind: 'book'; id: string }
   | { kind: 'word'; id: string };

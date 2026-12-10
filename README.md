@@ -84,7 +84,11 @@ The Hebrew definitions in TBESH come from Online Bible's abridged BDB, which nee
 
 ## Place data
 
-`node scripts/bake-places.mjs` (after the word bake, whose BSB text it uses to recognise place names that are also everyday words) builds `src/data/gazetteer.json` from `ancient.jsonl` in [OpenBible.info's Bible Geocoding Data](https://github.com/openbibleinfo/Bible-Geocoding-Data), downloaded into `.cache/geo` (CC BY 4.0). For each place it keeps the spellings the translations use, the likeliest identification and its coordinates (marked as debated when the scholarship disagrees), and the chapters that name it. The ~55 hand-written places in `src/data/places.ts` keep their own summaries and take only the chapters from the dataset.
+`node scripts/bake-places.mjs` (after the word bake, whose BSB text it uses to recognise place names that are also everyday words) builds `src/data/gazetteer.json` from `ancient.jsonl` in [OpenBible.info's Bible Geocoding Data](https://github.com/openbibleinfo/Bible-Geocoding-Data), downloaded into `.cache/geo` (CC BY 4.0). For each place it keeps the spellings the translations use, the likeliest identification and its coordinates (marked as debated when the scholarship disagrees), and the chapters that name it. The ~55 hand-written places in `src/data/places.ts` keep their own summaries and take only the chapters from the dataset. Each place gets a short description from the Easton's Bible Dictionary entry Theographic attaches to it (matched by name and location, via `scripts/easton.mjs`), with the BSB headings of the passages that name it.
+
+## People groups
+
+`src/data/groups.ts` is a hand-written list of the peoples, nations, tribes and parties the Bible names (Amorites, Philistines, Levites, Pharisees…), with the forms the text uses and a short description. Each is linked in the reader; where the political map draws it, its card shows that realm (a border snapshot and polity key) or tribal allotment.
 
 ## People data
 

@@ -869,3 +869,8 @@ body:has(.picker-wrap) .theme-fab { opacity: 0; pointer-events: none; }
 .graph-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font-size: 14px; pointer-events: none; }
 .refs-inline { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
 .source-note { margin: 10px 0 0; font-size: 11.5px; color: var(--ink-3); }
+
+:root { --group: #9a5b2e; }
+:root[data-theme='dark'] { --group: #e0a273; }
+.ent.group { text-decoration-color: color-mix(in srgb, var(--group) 60%, transparent); text-decoration-style: dotted; }
+.ent.group:hover { color: var(--group); background: color-mix(in srgb, var(--group) 12%, transparent); }

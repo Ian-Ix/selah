@@ -2,8 +2,9 @@ import { PEOPLE } from '../data/people';
 import { PLACES, placesInChapter } from '../data/places';
 import { inContext } from './refs';
 import { CHAPTER_PEOPLE, peopleIndexVersion } from '../data/peopleAll';
+import { GROUPS } from '../data/groups';
 
-export type Target = { kind: 'person' | 'place'; id: string };
+export type Target = { kind: 'person' | 'place' | 'group'; id: string };
 
 export interface Segment {
   text: string;
@@ -41,7 +42,9 @@ function buildMatcher(book: string, chapter: number, entities: boolean): Matcher
   const byVerse = new Map<number, Map<string, Target>>();
   const verseOnly = new Set<string>();
   if (entities) {
-    // First everyone the full index says this chapter names, by the spelling the BSB uses here: this
+    // Peoples and nations (Amorites, Philistines) first: their names are never a person's.
+    for (const g of GROUPS) for (const f of g.forms) add(f, { kind: 'group', id: g.id });
+    // Then everyone the full index says this chapter names, by the spelling the BSB uses here: this
     // tells apart the many people who share a name. A spelling two people share in the chapter, or
     // that is also an everyday word, is pinned to the verses that name each.
     for (const [text, id, verses] of CHAPTER_PEOPLE[`${book}:${chapter}`] ?? []) {

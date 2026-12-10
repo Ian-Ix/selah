@@ -3,6 +3,8 @@ import { useStore, type Focus } from '../store';
 import { PERSON_BY_ID } from '../data/people';
 import { PLACE_BY_ID } from '../data/places';
 import { EVENT_BY_ID } from '../data/events';
+import { GROUP_BY_ID } from '../data/groups';
+import { groupOnMap, groupPlace } from '../lib/groupMap';
 import { BOOK_BY_ID, GENRE_COLORS, formatRange, formatYear } from '../data/books';
 import { ERA_BY_ID } from '../data/eras';
 import { LEX_BY_ID } from '../data/lexicon';
@@ -16,12 +18,16 @@ function Jump({ f, except }: { f: Focus; except?: string }) {
   const showIn = useStore((s) => s.showIn);
   const goChapter = useStore((s) => s.goChapter);
   const setView = useStore((s) => s.setView);
-  const hasMap = (f.kind === 'place' && !PLACE_BY_ID[f.id]?.unlocated) || (f.kind === 'event' && EVENT_BY_ID[f.id]?.place) || (f.kind === 'person' && PERSON_BY_ID[f.id]?.place);
+  const hasMap = (f.kind === 'group' && groupOnMap(f.id)) || (f.kind === 'place' && !PLACE_BY_ID[f.id]?.unlocated) || (f.kind === 'event' && EVENT_BY_ID[f.id]?.place) || (f.kind === 'person' && PERSON_BY_ID[f.id]?.place);
   const hasTimeline = f.kind === 'event' || f.kind === 'book' || f.kind === 'person';
   return (
     <div className="tip-actions" style={{ marginTop: 12 }}>
       {hasMap && except !== 'map' && (
-        <button className="btn" onClick={() => showIn('map', f)}>
+        <button className="btn" onClick={() => {
+          const g = f.kind === 'group' ? GROUP_BY_ID[f.id] : null;
+          const pl = g && groupPlace(g);
+          showIn('map', pl ? { kind: 'place', id: pl } : f);
+        }}>
           <IconMap /> Map
         </button>
       )}
@@ -157,6 +163,26 @@ function PlaceBody({ id, view }: { id: string; view: string }) {
   );
 }
 
+function GroupBody({ id, view }: { id: string; view: string }) {
+  const g = GROUP_BY_ID[id];
+  const m = g.map;
+  return (
+    <>
+      <p className="lead">{g.summary}</p>
+      <dl className="facts">
+        <dt>Period</dt><dd>{ERA_BY_ID[g.era].name}</dd>
+        {g.forms.length > 1 && (<><dt>In the text</dt><dd>{g.forms.join(', ')}</dd></>)}
+        {m && !('place' in m) && (<><dt>On the map</dt><dd>{'tribe' in m ? 'Its tribal allotment (Joshua 13–19)' : 'Its realm on the political map'}</dd></>)}
+      </dl>
+      <Jump f={{ kind: 'group', id }} except={view} />
+      <div className="sec">In Scripture</div>
+      {g.refs.map((r) => (
+        <div className="ref-card" key={r}><Excerpt refStr={r} max={3} /></div>
+      ))}
+    </>
+  );
+}
+
 function EventBody({ id, view }: { id: string; view: string }) {
   const e = EVENT_BY_ID[id];
   const peek = useStore((s) => s.peek);
@@ -201,7 +227,7 @@ function BookBody({ id }: { id: string }) {
   );
 }
 
-const KIND_LABEL: Record<Focus['kind'], string> = { person: 'Person', place: 'Place', event: 'Event', book: 'Book', word: 'Word study' };
+const KIND_LABEL: Record<Focus['kind'], string> = { person: 'Person', place: 'Place', group: 'People group', event: 'Event', book: 'Book', word: 'Word study' };
 
 export function Peek({ view }: { view: string }) {
   const focus = useStore((s) => s.focus);
@@ -210,6 +236,7 @@ export function Peek({ view }: { view: string }) {
     ? ''
     : focus.kind === 'person' ? PERSON_BY_ID[focus.id]?.name
     : focus.kind === 'place' ? PLACE_BY_ID[focus.id]?.name
+    : focus.kind === 'group' ? GROUP_BY_ID[focus.id]?.name
     : focus.kind === 'event' ? EVENT_BY_ID[focus.id]?.title
     : focus.kind === 'book' ? BOOK_BY_ID[focus.id]?.name
     : LEX_BY_ID[focus.id]?.translit;
@@ -217,6 +244,7 @@ export function Peek({ view }: { view: string }) {
     focus?.kind === 'book' ? GENRE_COLORS[BOOK_BY_ID[focus.id].genre]
     : focus?.kind === 'event' ? ERA_BY_ID[EVENT_BY_ID[focus.id].era].color
     : focus?.kind === 'place' ? 'var(--place)'
+    : focus?.kind === 'group' ? 'var(--group)'
     : focus?.kind === 'word' ? 'var(--word)'
     : 'var(--person)';
 
@@ -240,6 +268,7 @@ export function Peek({ view }: { view: string }) {
             {focus.kind === 'person' && <PersonBody id={focus.id} view={view} />}
             {focus.kind === 'place' && <PlaceBody id={focus.id} view={view} />}
             {focus.kind === 'event' && <EventBody id={focus.id} view={view} />}
+            {focus.kind === 'group' && <GroupBody id={focus.id} view={view} />}
             {focus.kind === 'book' && <BookBody id={focus.id} />}
             {focus.kind === 'word' && <WordStudy id={focus.id} compact />}
           </div>

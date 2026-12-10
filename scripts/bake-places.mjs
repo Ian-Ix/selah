@@ -14,6 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { cleanEaston, firstSentences } from './easton.mjs';
 
 const SRC = '.cache/geo/ancient.jsonl';
 const OUT = 'src/data/gazetteer.json';
@@ -105,6 +106,60 @@ const km = (a, b) => {
   return Math.sqrt(x * x + y * y) * 6371;
 };
 
+// Descriptions: the Easton's Bible Dictionary entry that Theographic Bible Metadata (CC BY-SA 4.0,
+// downloaded into .cache/theo) attaches to the same place, and the BSB headings of the passages
+// that name it (.cache/bsb-complete.json, from bible.helloao.org).
+const OSIS = {
+  Gen: 'GEN', Exod: 'EXO', Lev: 'LEV', Num: 'NUM', Deut: 'DEU', Josh: 'JOS', Judg: 'JDG', Ruth: 'RUT', '1Sam': '1SA', '2Sam': '2SA',
+  '1Kgs': '1KI', '2Kgs': '2KI', '1Chr': '1CH', '2Chr': '2CH', Ezra: 'EZR', Neh: 'NEH', Esth: 'EST', Job: 'JOB', Ps: 'PSA', Prov: 'PRO',
+  Eccl: 'ECC', Song: 'SNG', Isa: 'ISA', Jer: 'JER', Lam: 'LAM', Ezek: 'EZK', Dan: 'DAN', Hos: 'HOS', Joel: 'JOL', Amos: 'AMO',
+  Obad: 'OBA', Jonah: 'JON', Mic: 'MIC', Nah: 'NAM', Hab: 'HAB', Zeph: 'ZEP', Hag: 'HAG', Zech: 'ZEC', Mal: 'MAL', Matt: 'MAT',
+  Mark: 'MRK', Luke: 'LUK', John: 'JHN', Acts: 'ACT', Rom: 'ROM', '1Cor': '1CO', '2Cor': '2CO', Gal: 'GAL', Eph: 'EPH', Phil: 'PHP',
+  Col: 'COL', '1Thess': '1TH', '2Thess': '2TH', '1Tim': '1TI', '2Tim': '2TI', Titus: 'TIT', Phlm: 'PHM', Heb: 'HEB', Jas: 'JAS',
+  '1Pet': '1PE', '2Pet': '2PE', '1John': '1JN', '2John': '2JN', '3John': '3JN', Jude: 'JUD', Rev: 'REV',
+};
+const theoPlaces = JSON.parse(fs.readFileSync('.cache/theo/places.json', 'utf8'));
+const verseChapter = new Map();
+for (const v of JSON.parse(fs.readFileSync('.cache/theo/verses.json', 'utf8'))) {
+  const [b, c] = v.fields.osisRef.split('.');
+  verseChapter.set(v.id, `${OSIS[b]}${c}`);
+}
+const theoByName = new Map();
+for (const p of theoPlaces) {
+  const f = p.fields;
+  const entry = {
+    text: f.dictText?.[0] ?? '',
+    lat: f.openBibleLat ? +f.openBibleLat : f.latitude ? +f.latitude : null,
+    lon: f.openBibleLong ? +f.openBibleLong : f.longitude ? +f.longitude : null,
+    chapters: new Set((f.verses ?? []).map((v) => verseChapter.get(v)).filter(Boolean)),
+  };
+  for (const n of new Set([f.displayTitle, f.kjvName, f.esvName].filter(Boolean))) {
+    const k = n.toLowerCase();
+    theoByName.set(k, [...(theoByName.get(k) ?? []), entry]);
+  }
+}
+const headingAt = new Map();
+for (const b of JSON.parse(fs.readFileSync('.cache/bsb-complete.json', 'utf8')).books) {
+  let h = '';
+  for (const c of b.chapters)
+    for (const item of c.chapter.content) {
+      if (item.type === 'heading') h = (item.content ?? []).map((x) => (typeof x === 'string' ? x : x.text ?? '')).join(' ').trim();
+      else if (item.type === 'verse') headingAt.set(`${b.id} ${c.chapter.number}:${item.number}`, h);
+    }
+}
+/** The dictionary entry for a place: same name, and nearby or named in the same chapters. */
+function eastonFor(names, pt, chapters) {
+  let best = null, bestScore = 0;
+  for (const n of names) for (const e of theoByName.get(n.toLowerCase()) ?? []) {
+    if (!e.text) continue;
+    let score = 0;
+    if (pt && e.lat != null && !Number.isNaN(e.lat)) score += km(pt, { lat: e.lat, lon: e.lon }) < 80 ? 2 : -2;
+    for (const c of chapters) if (e.chapters.has(c)) { score += 1; break; }
+    if (score > bestScore) { bestScore = score; best = e; }
+  }
+  return best ? firstSentences(cleanEaston(best.text), 2, 260) : '';
+}
+
 const places = [];
 const curatedChapters = {};
 let unlocated = 0;
@@ -179,7 +234,16 @@ for (const r of rows) {
   const where = best ? strip(best.description) : 'Location unknown';
   const n = verses.length;
   const span = books.length === 1 ? BOOK_NAME[books[0]] : `${BOOK_NAME[books[0]]} to ${BOOK_NAME[books[books.length - 1]]}`;
-  const summary = `${label} named in ${n} verse${n === 1 ? '' : 's'} (${span}).`;
+  // What the dictionary says, then where it is named and what those passages are about.
+  // (Some entries open with spellings, "=Askelon=Ascalon, was one of…": give the sentence its subject.)
+  const easton = eastonFor(names, pt, chapters)
+    .replace(/^['"]?=[^,]*,\s*/, `${name} `)
+    .replace(/^\([^)]*\)\.?\s*/, '')
+    .replace(/^,\s*/, `${name}, `);
+  const heads = [...new Set(verses.map((v) => headingAt.get(v.usx)).filter(Boolean))];
+  const about = heads.length ? `, in “${heads[0]}”${heads.length > 1 ? ` and ${heads.length - 1} other passage${heads.length > 2 ? 's' : ''}` : ''}` : '';
+  const named = `named in ${n === 1 ? '' : `${n} verses, in `}${span}${about}.`;
+  const summary = easton ? `${easton} ${named[0].toUpperCase()}${named.slice(1)}` : `${label} ${named}`;
   if (!pt) unlocated++;
   places.push([
     r.id,
