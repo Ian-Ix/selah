@@ -527,14 +527,15 @@ export function Reader() {
     setPanel(true);
     setTip(null);
   };
-  // Closing the panel while it shows a word study also turns Original words off.
-  const closePanel = () => {
-    setPanel(false);
-    if (tab === 'word' && wordMode) {
+  // Original words is on only while the panel is open: closing the panel turns it off, and so
+  // does coming back to the reader with the panel closed (as it starts on phones).
+  const closePanel = () => setPanel(false);
+  useEffect(() => {
+    if (!panel && wordMode) {
       setWordMode(false);
       setWordSel(null);
     }
-  };
+  }, [panel, wordMode, setWordMode]);
   const onVerse = (n: number) => {
     selectVerse(useStore.getState().selectedVerse === n ? null : n);
     setTab('commentary');
