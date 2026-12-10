@@ -130,6 +130,14 @@ function usePhoneBar() {
   return on;
 }
 
+/** Opened from the home screen, where the iPhone colours the status bar only when the app starts. */
+const standalone =
+  (navigator as unknown as { standalone?: boolean }).standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+const SCROLL_KEY = 'selah-scroll-after-theme';
+// Where the reader was before such a restart (read once, at start).
+const restoreY = Number(sessionStorage.getItem(SCROLL_KEY)) || 0;
+sessionStorage.removeItem(SCROLL_KEY);
+
 export function App() {
   const phoneBar = usePhoneBar();
   const port = usePortSide();
@@ -139,6 +147,29 @@ export function App() {
   const peek = useStore((s) => s.peek);
   const resolved = useResolvedTheme();
   const chromeHidden = useStore((s) => s.chromeHidden);
+  // In the home-screen app the status bar keeps the colour it started with, so after switching
+  // light and dark the app restarts itself (once the icon has turned), keeping your place.
+  const switchTheme = (t: 'light' | 'dark') => {
+    setTheme(t);
+    if (!standalone) return;
+    const page = document.querySelector('.page');
+    if (page) sessionStorage.setItem(SCROLL_KEY, String(page.scrollTop));
+    setTimeout(() => location.reload(), 320);
+  };
+  useEffect(() => {
+    const y = restoreY;
+    if (!y) return;
+    // Wait for the chapter to load, then return to where you were.
+    let tries = 0;
+    const t = setInterval(() => {
+      const page = document.querySelector('.page');
+      if (page && page.querySelector('.verse') && page.scrollHeight >= y + page.clientHeight) {
+        page.scrollTop = y;
+        clearInterval(t);
+      } else if (++tries > 40) clearInterval(t);
+    }, 100);
+    return () => clearInterval(t);
+  }, []);
   const panelOpen = useStore((s) => s.panel);
   const setPanel = useStore((s) => s.setPanel);
   const peeking = useStore((s) => !!s.focus);
@@ -247,7 +278,7 @@ export function App() {
         className={`theme-fab ${chromeHidden && view === 'read' ? 'away' : ''} ${peeking ? 'peeking' : ''}`}
         title={resolved === 'dark' ? 'Switch to light' : 'Switch to dark'}
         aria-label={resolved === 'dark' ? 'Switch to light' : 'Switch to dark'}
-        onClick={() => setTheme(resolved === 'dark' ? 'light' : 'dark')}
+        onClick={() => switchTheme(resolved === 'dark' ? 'light' : 'dark')}
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
