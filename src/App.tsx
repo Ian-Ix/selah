@@ -47,6 +47,7 @@ function useResolvedTheme() {
     m.name = 'theme-color';
     m.content = c;
     document.head.appendChild(m);
+    document.documentElement.style.background = c;
   }, [resolved]);
   return resolved;
 }
@@ -154,20 +155,44 @@ export function App() {
     if (!standalone) return;
     const page = document.querySelector('.page');
     if (page) sessionStorage.setItem(SCROLL_KEY, String(page.scrollTop));
-    setTimeout(() => location.reload(), 320);
+    sessionStorage.setItem('selah-theme-wash', '1');
+    // A wash of the new colour, with its sun or moon, covers the restart so it reads as one smooth
+    // change rather than the screen going blank.
+    const dark = t === 'dark';
+    const w = document.createElement('div');
+    w.style.cssText = `position:fixed;inset:0;z-index:999;display:grid;place-items:center;opacity:0;transition:opacity .25s ease;background:${dark ? '#101216' : '#f6f3ec'};color:${dark ? '#e0b84a' : '#a8780e'}`;
+    w.innerHTML = `<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${dark ? '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>' : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'}</svg>`;
+    document.body.appendChild(w);
+    requestAnimationFrame(() => (w.style.opacity = '1'));
+    setTimeout(() => location.reload(), 260);
   };
   useEffect(() => {
+    const wash = document.getElementById('theme-wash');
     const y = restoreY;
-    if (!y) return;
-    // Wait for the chapter to load, then return to where you were.
+    if (!y && !wash) return;
+    const lift = () => {
+      if (!wash) return;
+      wash.style.opacity = '0';
+      setTimeout(() => wash.remove(), 400);
+    };
+    // Wait for the chapter to load, return to where you were, then lift the wash.
     let tries = 0;
     const t = setInterval(() => {
       const page = document.querySelector('.page');
-      if (page && page.querySelector('.verse') && page.scrollHeight >= y + page.clientHeight) {
-        page.scrollTop = y;
+      const ready = page && page.querySelector('.verse');
+      if (ready && (!y || page.scrollHeight >= y + page.clientHeight)) {
+        if (y) page.scrollTop = y;
         clearInterval(t);
-      } else if (++tries > 40) clearInterval(t);
-    }, 100);
+        lift();
+      } else if (!document.querySelector('.page') && document.querySelector('.view') && tries > 3) {
+        // Not in the reader: nothing to wait for.
+        clearInterval(t);
+        lift();
+      } else if (++tries > 40) {
+        clearInterval(t);
+        lift();
+      }
+    }, 60);
     return () => clearInterval(t);
   }, []);
   const panelOpen = useStore((s) => s.panel);
