@@ -73,7 +73,43 @@ function Loading() {
   );
 }
 
+/**
+ * A phone held sideways shows its bar along the short edge with the charging port, away from the
+ * camera notch. Turned so the notch is on the left (the screen rotated 90°), the port is on the right;
+ * turned the other way, on the left. Returns null when the phone isn't sideways.
+ */
+function usePortSide(): 'left' | 'right' | null {
+  const q = '(orientation: landscape) and (max-height: 500px)';
+  const read = (): 'left' | 'right' | null => {
+    if (!window.matchMedia(q).matches) return null;
+    const angle = screen.orientation?.angle ?? (window as unknown as { orientation?: number }).orientation ?? 90;
+    return angle === 270 || angle === -90 ? 'left' : 'right';
+  };
+  const [side, setSide] = useState(read);
+  useEffect(() => {
+    const upd = () => setSide(read());
+    const mq = window.matchMedia(q);
+    mq.addEventListener('change', upd);
+    window.addEventListener('resize', upd);
+    window.addEventListener('orientationchange', upd);
+    screen.orientation?.addEventListener('change', upd);
+    return () => {
+      mq.removeEventListener('change', upd);
+      window.removeEventListener('resize', upd);
+      window.removeEventListener('orientationchange', upd);
+      screen.orientation?.removeEventListener('change', upd);
+    };
+  }, []);
+  useEffect(() => {
+    // The radial menus read this to fan toward the text.
+    if (side) document.documentElement.dataset.rail = side;
+    else delete document.documentElement.dataset.rail;
+  }, [side]);
+  return side;
+}
+
 export function App() {
+  const port = usePortSide();
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const setTheme = useStore((s) => s.setTheme);
@@ -108,7 +144,7 @@ export function App() {
   return (
     <>
       <div className="aurora" aria-hidden><i /><i /><i /></div>
-      <div className="app">
+      <div className={`app ${port ? `sideways rail-${port}` : ''}`}>
         <nav className="rail" aria-label="Sections">
           <div className="brand" title="Selah"><Logo /></div>
           {NAV.map(({ id, label, Icon }) => (

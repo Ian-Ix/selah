@@ -119,9 +119,8 @@ input, select { font: inherit; color: inherit; font-size: 16px; }
 }
 .view { position: absolute; inset: 0; overflow: hidden; }
 
-/* Phones, upright or sideways (a sideways phone is short and wide): the bottom bar. Sideways it stays
-   at the bottom, away from the camera notch at the side. */
-@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+/* Phones held upright: the bottom bar. */
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
   .app { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
   .rail {
     order: 2; flex-direction: row; justify-content: space-around; gap: 0;
@@ -770,10 +769,43 @@ select.select {
 
 .status-cover { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); background: var(--bg); z-index: 24; pointer-events: none; }
 
-/* Sideways phone: the bar's three buttons stay together in the middle, and the page keeps clear of
-   the camera notch on either side. */
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 761px) {
-  .rail { grid-template-columns: minmax(0, 150px) 96px minmax(0, 150px); justify-content: center; padding-bottom: calc(2px + var(--safe-b)); }
-  .rail .nav-btn { padding-top: 6px; padding-bottom: 4px; }
-  .main > .view { left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); }
+/* Phones held sideways: the same three buttons (Context, a raised Read, Study) on a bar standing along
+   the edge with the charging port, the physical bottom of the phone, away from the camera notch. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app.sideways { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .app.rail-right { grid-template-columns: minmax(0, 1fr) auto; }
+  .app.rail-right .rail { order: 2; border-right: 0; border-left: 1px solid var(--line); }
+  .app.sideways .rail {
+    position: relative; z-index: 5; overflow: visible; width: 76px; padding: 0; gap: 26px; justify-content: center;
+    background: var(--panel-solid); backdrop-filter: none;
+  }
+  .app.sideways .brand, .app.sideways .rail .spacer { display: none; }
+  .app.sideways .nav-btn { width: 68px; padding: 6px 0 4px; }
+  .app.sideways .rail .nav-btn:not(.nav-read):not(.nav-group) { display: none; }
+  .app.sideways .nav-group { display: flex; }
+  .app.sideways .nav-ctx { order: 1; } .app.sideways .nav-read { order: 2; } .app.sideways .nav-study { order: 3; }
+  .app.sideways .nav-group[aria-current='page'] { color: var(--accent); }
+  .app.sideways .nav-group[aria-expanded='true'] { visibility: hidden; }
+  /* The bulge faces the text. */
+  .app.sideways .rail .bump {
+    display: block; position: absolute; top: 50%; width: 26px; height: 104px; transform: translateY(-50%);
+    border: 1px solid var(--line); background: var(--panel-solid); pointer-events: none;
+  }
+  .app.rail-right .rail .bump { right: calc(100% - 1px); border-right: 0; border-radius: 26px 0 0 26px / 52px 0 0 52px; box-shadow: -6px 0 14px -8px rgba(0, 0, 0, 0.12); }
+  .app.rail-left .rail .bump { left: calc(100% - 1px); border-left: 0; border-radius: 0 26px 26px 0 / 0 52px 52px 0; box-shadow: 6px 0 14px -8px rgba(0, 0, 0, 0.12); }
+  .app.sideways .nav-read { z-index: 1; gap: 3px; font-weight: 600; color: var(--accent); }
+  .app.rail-right .nav-read { transform: translateX(-12px); }
+  .app.rail-left .nav-read { transform: translateX(12px); }
+  .app.sideways .nav-read .pill { display: none; }
+  .app.sideways .nav-read:hover { background: none; }
+  .app.sideways .nav-read .orb {
+    display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%;
+    background: linear-gradient(140deg, #3a58cc, #1c2a72); color: #fff; box-shadow: 0 6px 16px rgba(28, 42, 114, 0.32);
+  }
+  .app.sideways .nav-read .orb svg { width: 26px; height: 26px; }
+  .app.sideways .nav-read[aria-current='page'] .orb { box-shadow: 0 0 0 3px var(--panel-solid), 0 0 0 5px color-mix(in srgb, var(--accent) 45%, transparent), 0 6px 16px rgba(28, 42, 114, 0.32); }
+  /* The page keeps clear of the notch on the far side. */
+  .app.rail-right .main > .view { left: env(safe-area-inset-left, 0px); }
+  .app.rail-left .main > .view { right: env(safe-area-inset-right, 0px); }
+  .app.rail-left ~ .theme-fab { right: calc(12px + env(safe-area-inset-right, 0px)); }
 }

@@ -30,6 +30,8 @@ export function RadialNav({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // Sideways phones have the bar standing on the left or right edge (see usePortSide in App).
+  const rail = document.documentElement.dataset.rail as 'left' | 'right' | undefined;
   const btn = useRef<HTMLButtonElement>(null);
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const active = items.some((i) => i.active);
@@ -37,9 +39,9 @@ export function RadialNav({
   const toggle = () => {
     if (open) return setOpen(false);
     const r = btn.current?.getBoundingClientRect();
-    // The fan is centred on the button, lifted just enough that the lowest choice and its name
-    // stay on screen.
-    if (r) setOrigin({ x: r.left + r.width / 2, y: Math.min(r.top + r.height / 2 - 4, window.innerHeight - 78) });
+    // The fan is centred on the button; on the bottom bar it lifts just enough that the lowest choice
+    // and its name stay on screen.
+    if (r) setOrigin({ x: r.left + r.width / 2, y: rail ? r.top + r.height / 2 : Math.min(r.top + r.height / 2 - 4, window.innerHeight - 78) });
     setOpen(true);
   };
 
@@ -54,7 +56,10 @@ export function RadialNav({
   // An even arc around the button, from just left of straight up round toward the middle of the
   // screen: angles in degrees from the positive x axis (-90 is straight up), 60° apart so the
   // buttons and their names never touch.
-  const angles = side === 'left' ? [-110, -50, 10] : [-70, -130, 170];
+  // On a standing bar the same arc is turned to face the text: what fanned up now fans sideways,
+  // and what leaned toward the middle of the bar leans toward Read.
+  const base = side === 'left' ? [-110, -50, 10] : [-70, -130, 170];
+  const angles = rail === 'right' ? base.map((t) => 90 - t) : rail === 'left' ? base.map((t) => 90 + t) : base;
   const R = 96;
   const spots = items.map((_, i) => {
     const a = ((angles[i] ?? -90) * Math.PI) / 180;
@@ -62,8 +67,9 @@ export function RadialNav({
     const y = Math.sin(a) * R;
     if (!origin) return { x, y };
     // Keep each button on screen.
-    const minX = 36 - origin.x, maxX = window.innerWidth - 36 - origin.x;
-    return { x: Math.min(maxX, Math.max(minX, x)), y };
+    const minX = 46 - origin.x, maxX = window.innerWidth - 46 - origin.x;
+    const minY = 36 - origin.y, maxY = window.innerHeight - 56 - origin.y;
+    return { x: Math.min(maxX, Math.max(minX, x)), y: Math.min(maxY, Math.max(minY, y)) };
   });
 
   return (
