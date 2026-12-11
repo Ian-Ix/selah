@@ -38,3 +38,38 @@ export const IconStudy = (p: P) => (<svg {...base} {...p}><path d="M4 4.5h6a2 2 
 export const IconCommentary = (p: P) => (<svg {...base} {...p}><path d="M4 5h16v10H9l-4 4v-4H4z" /><path d="M8 9h8M8 12h5" /></svg>);
 export const IconCheck = (p: P) => (<svg {...base} {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>);
 export const IconNotebook = (p: P) => (<svg {...base} {...p}><rect x="5" y="3" width="14.5" height="18" rx="2" /><path d="M9 3v18M12.5 8h4M12.5 11.5h4M3.5 7h3M3.5 12h3M3.5 17h3" /></svg>);
+
+/* The study panel's tabs. */
+/** People & places: one round shape, half globe and half face, divided by the face's profile. */
+export const IconGlobeFace = (p: P) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="12" r="9.3" />
+    <path d="M12.6 2.8c-.9 2.2-1.2 4-.8 5.800l-1.900 3.600c-.2.500 0 .8.500.9l1 .2c-.3 1.300-.2 2.400.5 3.400.5 1.400.6 2.800.2 4.500" />
+    <path d="M9.500 3.100C6.700 5.600 5.600 8.700 5.600 12s1.100 6.400 3.900 8.900M2.800 12h6.600M4.200 7.200h6.800M4.200 16.800h7" strokeWidth="1.35" />
+    <path d="M14.600 15.700c1.400.2 2.500-.3 3.200-1.400" />
+    <circle cx="16.200" cy="9.700" r="1.150" fill="currentColor" stroke="none" />
+  </svg>
+);
+/** Languages: a Hebrew alef beside a Greek omega. */
+export const IconAlefOmega = (p: P) => (
+  <svg {...base} {...p} viewBox="0 0 32 24">
+    <path d="M3 4.500 14 19.500" strokeWidth="2.500" />
+    <path d="M13.300 4.500c.5 3-.5 5-3.300 6.500M6.300 9.300C3.500 11.500 3 14.500 3.700 19.500" strokeWidth="1.900" />
+    <path d="M18 19.500h4.200v-2.400c-2-1.200-3.200-3.200-3.200-5.800 0-4 2.200-6.800 5.300-6.800s5.300 2.800 5.300 6.800c0 2.600-1.200 4.600-3.200 5.800v2.400h4.200" strokeWidth="1.900" />
+  </svg>
+);
+/** Commentary: a thought bubble. */
+export const IconThought = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M7.200 15.600a4 4 0 0 1-1.900-7.500 4.300 4.300 0 0 1 6.300-3.900 4.600 4.600 0 0 1 7.200 3 4.200 4.200 0 0 1-1.100 8.200 4.400 4.400 0 0 1-5.500 1 4.200 4.200 0 0 1-5-.8z" />
+    <circle cx="7.300" cy="19" r="1.500" />
+    <circle cx="3.700" cy="21.300" r=".9" fill="currentColor" stroke="none" />
+  </svg>
+);
+/** Notes: a pad bound along the top. */
+export const IconNotepad = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M6.500 4.800h11a2 2 0 0 1 2 2v9.400l-5 5h-8a2 2 0 0 1-2-2V6.800a2 2 0 0 1 2-2z" />
+    <path d="M19.500 16.200h-3a2 2 0 0 0-2 2v3M8.200 2.800v3.800M12 2.800v3.800M15.800 2.800v3.800M8 10.800h8M8 14.300h5" />
+  </svg>
+);

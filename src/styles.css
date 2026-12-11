@@ -342,9 +342,19 @@ select.select {
 /* Side panel */
 .side { display: flex; flex-direction: column; height: 100%; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--panel-solid) 70%, transparent); backdrop-filter: blur(18px); overflow: hidden; }
 .tabs { display: flex; gap: 4px; padding: calc(14px + var(--safe-t)) 14px 10px; border-bottom: 1px solid var(--line); }
-.tab { position: relative; flex: 1; padding: 9px 4px; border: 0; background: none; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
-.tab[aria-selected='true'] { color: var(--ink); }
-.tab .pill { position: absolute; inset: 0; z-index: -1; border-radius: 10px; background: var(--accent-soft); }
+/* Icons only; the open tab widens to show its name. */
+.tab {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex: 0 0 48px; min-width: 0; height: 40px; padding: 0 4px;
+  overflow: hidden; white-space: nowrap; border: 0; background: none; border-radius: 12px; font-size: 13.5px; font-weight: 600; color: var(--ink-3);
+  transition: flex-grow 0.35s var(--ease), background 0.25s, color 0.2s;
+}
+.tab svg { flex: none; width: auto; height: 25px; }
+.tab[aria-selected='true'] { flex-grow: 1; color: var(--ink); background: var(--accent-soft); }
+.tab[aria-selected='true'] svg { color: var(--accent); }
+.tab-name { overflow: hidden; text-overflow: ellipsis; animation: tab-name 0.35s var(--ease) both; }
+@keyframes tab-name { from { opacity: 0; transform: translateX(-6px); } }
+@media (hover: hover) { .tab[aria-selected='false']:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .tab { transition: none; } .tab-name { animation: none; } }
 .side-body { flex: 1; min-height: 0; padding: 18px 18px 120px; }
 .side-empty { padding: 30px 8px; text-align: center; color: var(--ink-3); font-size: 14px; }
 .side-empty .serif { display: block; margin-bottom: 6px; font-size: 22px; color: var(--ink-2); }
@@ -715,8 +725,6 @@ select.select {
   .reader.split .reader-main { flex: 1 1 0; min-width: 0; min-height: 0; height: auto; }
   .reader.split .side { flex: 0 0 var(--split, 45%); min-width: 0; min-height: 0; height: auto; background: var(--panel-solid); backdrop-filter: none; }
   .reader.split.stack .side { border-left: 0; }
-  .reader.split .tabs { overflow-x: auto; scrollbar-width: none; }
-  .reader.split .tab { flex: 1 0 auto; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
   .reader.split .tabs { padding-top: 8px; padding-bottom: 8px; }
   .reader.split .side-body { padding-bottom: 48px; }
   .split-handle {
@@ -974,16 +982,12 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
 .notebook .note-editor { max-width: 760px; }
 /* Phones: pages that start with a heading start below the corner buttons. */
 @media (max-width: 760px) { .topics-inner { padding-top: calc(64px + var(--safe-t)); } }
-.tab { white-space: nowrap; flex: 1 1 auto; }
-.tab-short { display: none; }
-/* Short tab names whenever the panel is too narrow for the full ones. */
+/* A narrow panel: closer icons, so the open tab's name still fits. */
 .side { container-type: inline-size; }
-@container (max-width: 520px) { .tab-long { display: none; } .tab-short { display: inline; } }
-@media (max-width: 760px), (max-height: 500px) { .reader.split .tab { padding-left: 6px; padding-right: 6px; } }
+@container (max-width: 340px) { .tab { flex-basis: 36px; gap: 6px; padding: 0 2px; font-size: 12.5px; } .tab svg { height: 22px; } }
 /* Sideways phones with the panel beside the text: the bar's Context button closes the panel, so its
    tabs drop the close button and tighten up to stay clear of the search button. */
 @media (max-height: 500px) and (orientation: landscape) {
   .reader.split.beside .tabs > .icon-btn { display: none; }
-  .reader.split.beside .tab { font-size: 12.5px; padding-left: 5px; padding-right: 5px; }
   .reader.split.beside .tabs { gap: 2px; padding-left: 8px; }
 }

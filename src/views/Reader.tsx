@@ -21,7 +21,7 @@ import { NotesPanel } from '../components/NotesPanel';
 import { dropVerse } from '../lib/notes';
 import { KeyCard } from '../components/KeyCard';
 import { KeyError, trackFums } from '../lib/licensed';
-import { IconChevronL, IconChevronR, IconClose, IconColumns, IconCompass, IconSearch } from '../components/Icons';
+import { IconAlefOmega, IconChevronL, IconChevronR, IconClose, IconColumns, IconCompass, IconGlobeFace, IconNotepad, IconSearch, IconThought } from '../components/Icons';
 import type { StudyTab } from '../store';
 
 function useChapter(translation: string, book: string, chapter: number) {
@@ -463,12 +463,12 @@ function SplitHandle({ container, vertical }: { container: RefObject<HTMLDivElem
 
 /* ------------------------------------------------------------------ */
 
-// [tab, name, shorter name for phones]
-const STUDY_TABS: [StudyTab, string, string][] = [
-  ['places', 'People & places', 'People'],
-  ['word', 'Languages', 'Languages'],
-  ['commentary', 'Commentary', 'Commentary'],
-  ['notes', 'Notes', 'Notes'],
+// Each tab shows only its icon until it is open, when its name appears beside it.
+const STUDY_TABS: [StudyTab, string, typeof IconThought][] = [
+  ['places', 'People & places', IconGlobeFace],
+  ['word', 'Languages', IconAlefOmega],
+  ['commentary', 'Commentary', IconThought],
+  ['notes', 'Notes', IconNotepad],
 ];
 
 export function Reader() {
@@ -715,10 +715,10 @@ export function Reader() {
             transition={{ duration: 0.25 }}
           >
             <div className="tabs" role="tablist">
-              {STUDY_TABS.map(([t, label, short]) => (
-                <button key={t} role="tab" className="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-                  {tab === t && <motion.span layoutId="tabpill" className="pill" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
-                  <span className="tab-long">{label}</span><span className="tab-short">{short}</span>
+              {STUDY_TABS.map(([t, label, Icon]) => (
+                <button key={t} role="tab" className="tab" aria-selected={tab === t} aria-label={label} title={tab === t ? undefined : label} onClick={() => setTab(t)}>
+                  <Icon aria-hidden />
+                  {tab === t && <span className="tab-name">{label}</span>}
                 </button>
               ))}
               {narrow && <button className="icon-btn" onClick={closePanel} aria-label="Close panel"><IconClose /></button>}
