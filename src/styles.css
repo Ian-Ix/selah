@@ -304,7 +304,11 @@ select.select {
 .ref-btn small { font: 500 12px var(--sans); color: var(--ink-3); }
 .ref-btn:hover { color: var(--accent); }
 .toolbar .grow { flex: 1; }
-.page { flex: 1; min-height: 0; padding: calc(var(--bar-h, 0px) + 34px) clamp(18px, 6vw, 80px) 120px; }
+.page { --page-top: 34px; flex: 1; min-height: 0; padding: 0 clamp(18px, 6vw, 80px); }
+/* The room above and below the text scrolls with it. As padding it would set a minimum height, and
+   the text would spill under the study panel when that is dragged nearly all the way up. */
+.page::before { content: ''; display: block; height: calc(var(--bar-h, 0px) + var(--page-top)); }
+.page::after { content: ''; display: block; height: 120px; }
 /* The reader's header floats over the page and slides up out of the way while reading down. */
 .reader-main > .toolbar { position: absolute; top: 0; left: 0; right: 0; background: var(--bg); transition: transform 0.35s var(--ease), opacity 0.3s var(--ease); }
 /* Keeps text from running under the status bar on phones once the header is away. */
@@ -722,7 +726,7 @@ select.select {
      beside it when sideways, with a bar between them to resize the two. */
   .reader.split { display: flex; flex-direction: row; }
   .reader.split.stack { flex-direction: column; }
-  .reader.split .reader-main { flex: 1 1 0; min-width: 0; min-height: 0; height: auto; }
+  .reader.split .reader-main { flex: 1 1 0; min-width: 0; min-height: 0; height: auto; overflow: hidden; }
   .reader.split .side { flex: 0 0 var(--split, 45%); min-width: 0; min-height: 0; height: auto; background: var(--panel-solid); backdrop-filter: none; }
   .reader.split.stack .side { border-left: 0; }
   .reader.split .tabs { padding-top: 8px; padding-bottom: 8px; }
@@ -742,7 +746,7 @@ select.select {
   .split-handle:hover .grip, .split-handle.drag .grip, .split-handle:focus-visible .grip { opacity: 1; background: var(--accent); }
   /* Keep the text's share for text: one scrolling toolbar row and a smaller heading. */
   .reader.split .ref-btn { font-size: 21px; }
-  .reader.split .page { padding-top: calc(var(--bar-h, 0px) + 16px); }
+  .reader.split .page { --page-top: 16px; }
   .reader.split .chapter-title { font-size: 32px; }
   .reader.split .chapter-sub { margin-bottom: 14px; }
 }
@@ -750,7 +754,7 @@ select.select {
   .persp { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; margin-right: -18px; }
   .persp .chip { flex: none; }
   .tabs { padding-top: 10px; }
-  .page { padding-top: calc(var(--bar-h, 0px) + 22px); }
+  .page { --page-top: 22px; }
   .text { font-size: calc(19.5px * var(--ts, 1)); }
   .page.compare .page-inner { grid-template-columns: 1fr; }
   .ref-btn { font-size: 22px; }
