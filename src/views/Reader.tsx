@@ -17,6 +17,8 @@ import { EntityTip, type TipState } from '../components/EntityTip';
 import { WordPanel, type WordSel } from '../components/WordPanel';
 import { alignBsb, getChapterWords, splitWords, type Tok } from '../lib/words';
 import { Peek } from '../components/Peek';
+import { NotesPanel } from '../components/NotesPanel';
+import { dropVerse } from '../lib/notes';
 import { KeyCard } from '../components/KeyCard';
 import { KeyError, trackFums } from '../lib/licensed';
 import { IconChevronL, IconChevronR, IconClose, IconColumns, IconCompass, IconSearch } from '../components/Icons';
@@ -461,10 +463,12 @@ function SplitHandle({ container, vertical }: { container: RefObject<HTMLDivElem
 
 /* ------------------------------------------------------------------ */
 
-const STUDY_TABS: [StudyTab, string][] = [
-  ['places', 'People & places'],
-  ['word', 'Original languages'],
-  ['commentary', 'Commentary'],
+// [tab, name, shorter name for phones]
+const STUDY_TABS: [StudyTab, string, string][] = [
+  ['places', 'People & places', 'People'],
+  ['word', 'Languages', 'Languages'],
+  ['commentary', 'Commentary', 'Commentary'],
+  ['notes', 'Notes', 'Notes'],
 ];
 
 export function Reader() {
@@ -482,7 +486,9 @@ export function Reader() {
   const wordMode = panel && tab === 'word';
   // People and places are linked in the text only while their own tab is open.
   const opts = useMemo(() => ({ entities: panel && tab === 'places' }), [panel, tab]);
-  const verseTap = panel && tab === 'commentary';
+  // While the Commentary tab is open a tapped verse opens its commentary; while Notes is open it
+  // goes into the note as a link.
+  const verseTap = panel && (tab === 'commentary' || tab === 'notes');
   useEffect(() => {
     if (!wordMode) setWordSel(null);
   }, [wordMode]);
@@ -579,6 +585,7 @@ export function Reader() {
   };
   const closePanel = () => setPanel(false);
   const onVerse = (n: number) => {
+    if (panel && tab === 'notes') return dropVerse(`${book} ${chapter}:${n}`, book, chapter);
     selectVerse(useStore.getState().selectedVerse === n ? null : n);
     setTab('commentary');
     setPanel(true);
@@ -708,10 +715,10 @@ export function Reader() {
             transition={{ duration: 0.25 }}
           >
             <div className="tabs" role="tablist">
-              {STUDY_TABS.map(([t, label]) => (
+              {STUDY_TABS.map(([t, label, short]) => (
                 <button key={t} role="tab" className="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
                   {tab === t && <motion.span layoutId="tabpill" className="pill" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
-                  {label}
+                  <span className="tab-long">{label}</span><span className="tab-short">{short}</span>
                 </button>
               ))}
               {narrow && <button className="icon-btn" onClick={closePanel} aria-label="Close panel"><IconClose /></button>}
@@ -725,6 +732,7 @@ export function Reader() {
                 </div>
               ))}
               {tab === 'places' && <ChapterContext />}
+              {tab === 'notes' && <NotesPanel />}
             </div>
           </motion.aside>
         )}

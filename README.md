@@ -90,6 +90,10 @@ The Hebrew definitions in TBESH come from Online Bible's abridged BDB, which nee
 
 `node scripts/bake-search.mjs` writes `public/search/bsb.txt`, every BSB verse on one line, from `.cache/bsb-complete.json`. Search loads it (about 1.3 MB compressed) the first time words are searched for, and matches the whole phrase first, then verses containing all the words.
 
+## Notebook
+
+Notes are kept only in the browser that wrote them, in IndexedDB (`selah-notes`), with pasted pictures shrunk to at most 1400 px and stored inside the note. Custom tags are in localStorage (`selah-tags`). There is no sync or export yet: clearing the site's data deletes the notes.
+
 ## People groups
 
 `src/data/groups.ts` is a hand-written list of the peoples, nations, tribes and parties the Bible names (Amorites, Philistines, Levites, Pharisees…), with the forms the text uses and a short description. Each is linked in the reader; where the political map draws it, its card shows that realm (a border snapshot and polity key) or tribal allotment.

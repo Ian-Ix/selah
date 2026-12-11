@@ -63,6 +63,9 @@ function buildMatcher(book: string, chapter: number, entities: boolean): Matcher
     // (Adam the town in Joshua 3). Then people, then the hand-written places wherever they appear.
     for (const pl of placesInChapter(book, chapter)) for (const n of pl.names) add(n, { kind: 'place', id: pl.id });
     for (const p of PEOPLE) {
+      // Minor people are linked only where the index says a chapter names them (above): their
+      // names are often everyday words elsewhere ("So", "On", "Lot").
+      if (p.minor) continue;
       for (const c of p.contextual ?? []) if (inContext(c.in, book, chapter)) add(c.text, { kind: 'person', id: p.id });
       if (!p.ambiguous && !p.contextual?.some((c) => c.text === p.name)) add(p.name, { kind: 'person', id: p.id });
       else if (!p.ambiguous && p.name.includes(' ')) add(p.name, { kind: 'person', id: p.id });

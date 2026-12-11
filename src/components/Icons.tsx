@@ -37,3 +37,4 @@ export const IconStudy = (p: P) => (<svg {...base} {...p}><path d="M4 4.5h6a2 2 
 /** Commentaries: a speech bubble over lines of text. */
 export const IconCommentary = (p: P) => (<svg {...base} {...p}><path d="M4 5h16v10H9l-4 4v-4H4z" /><path d="M8 9h8M8 12h5" /></svg>);
 export const IconCheck = (p: P) => (<svg {...base} {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>);
+export const IconNotebook = (p: P) => (<svg {...base} {...p}><rect x="5" y="3" width="14.5" height="18" rx="2" /><path d="M9 3v18M12.5 8h4M12.5 11.5h4M3.5 7h3M3.5 12h3M3.5 17h3" /></svg>);

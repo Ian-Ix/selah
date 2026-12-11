@@ -1,15 +1,17 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { loadAllPeople } from './data/peopleAll';
+import { loadNotes } from './lib/notes';
 import { useStore, type View } from './store';
 import { Reader } from './views/Reader';
 import { TopicsView } from './views/TopicsView';
 import { WordsView } from './views/WordsView';
 import { CommentariesView } from './views/CommentariesView';
+import { NotebookView } from './views/NotebookView';
 import { RadialNav } from './components/RadialNav';
 import { SearchSheet } from './components/SearchSheet';
 import {
-  IconCommentary, IconCompass, IconGlobe, IconMap, IconMoon, IconPeople, IconRead, IconSearch, IconStudy, IconSun, IconTextSize, IconTimeline, IconTopics, IconWords, Logo,
+  IconCommentary, IconCompass, IconNotebook, IconGlobe, IconMap, IconMoon, IconPeople, IconRead, IconSearch, IconStudy, IconSun, IconTextSize, IconTimeline, IconTopics, IconWords, Logo,
 } from './components/Icons';
 
 const MapView = lazy(() => import('./views/MapView'));
@@ -24,10 +26,12 @@ const NAV: { id: View; label: string; Icon: (p: object) => JSX.Element }[] = [
   { id: 'topics', label: 'Topics', Icon: IconTopics },
   { id: 'words', label: 'Words', Icon: IconWords },
   { id: 'commentaries', label: 'Commentaries', Icon: IconCommentary },
+  { id: 'notebook', label: 'Notebook', Icon: IconNotebook },
 ];
 // On phones the bottom bar holds Read and two groups that open as radial menus.
 const CONTEXT_GROUP: View[] = ['map', 'timeline', 'people'];
-const STUDY_GROUP: View[] = ['topics', 'words', 'commentaries'];
+// Commentaries, the longest name, sits where its label has the most room.
+const STUDY_GROUP: View[] = ['topics', 'commentaries', 'words', 'notebook'];
 
 function useResolvedTheme() {
   const theme = useStore((s) => s.theme);
@@ -226,6 +230,7 @@ export function App() {
 
   // The full index of people loads once the app is up (about a megabyte).
   useEffect(() => {
+    loadNotes();
     const t = setTimeout(() => loadAllPeople(), 300);
     return () => clearTimeout(t);
   }, []);
@@ -312,6 +317,7 @@ export function App() {
                   {view === 'topics' && <TopicsView />}
                   {view === 'words' && <WordsView />}
                   {view === 'commentaries' && <CommentariesView />}
+                  {view === 'notebook' && <NotebookView />}
                 </Suspense>
               </Boundary>
             </motion.div>

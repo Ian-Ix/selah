@@ -58,9 +58,13 @@ export function RadialNav({
   // buttons and their names never touch.
   // On a standing bar the same arc is turned to face the text: what fanned up now fans sideways,
   // and what leaned toward the middle of the bar leans toward Read.
-  const base = side === 'left' ? [-110, -50, 10] : [-70, -130, 170];
+  // Four buttons share a wider, steeper arc, so the last stays clear of Read.
+  const four = items.length > 3;
+  const base = side === 'left'
+    ? (four ? [-100, -73, -47, -20] : [-110, -50, 10])
+    : (four ? [-80, -106, -140, -168] : [-70, -130, 170]);
   const angles = rail === 'right' ? base.map((t) => 90 - t) : rail === 'left' ? base.map((t) => 90 + t) : base;
-  const R = 96;
+  const R = four ? 160 : 96;
   const spots = items.map((_, i) => {
     const a = ((angles[i] ?? -90) * Math.PI) / 180;
     const x = Math.cos(a) * R;
