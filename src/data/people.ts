@@ -21,6 +21,10 @@ export interface Person {
   g?: "M" | "F";
   /** Tribe, for those the index places in one. */
   group?: string;
+  /** The spellings the BSB uses for them (from the full index). */
+  names?: string[];
+  /** Other translations' spellings: [spelling, "KJV ASV …"]. */
+  alt?: [string, string][];
 }
 
 export const PEOPLE: Person[] = [

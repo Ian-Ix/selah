@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { loadAllPeople } from './data/peopleAll';
 import { useStore, type View } from './store';
@@ -7,8 +7,9 @@ import { TopicsView } from './views/TopicsView';
 import { WordsView } from './views/WordsView';
 import { CommentariesView } from './views/CommentariesView';
 import { RadialNav } from './components/RadialNav';
+import { SearchSheet } from './components/SearchSheet';
 import {
-  IconCommentary, IconCompass, IconGlobe, IconMap, IconMoon, IconPeople, IconRead, IconStudy, IconSun, IconTimeline, IconTopics, IconWords, Logo,
+  IconCommentary, IconCompass, IconGlobe, IconMap, IconMoon, IconPeople, IconRead, IconSearch, IconStudy, IconSun, IconTextSize, IconTimeline, IconTopics, IconWords, Logo,
 } from './components/Icons';
 
 const MapView = lazy(() => import('./views/MapView'));
@@ -151,6 +152,20 @@ export function App() {
   const chromeHidden = useStore((s) => s.chromeHidden);
   // In the home-screen app the status bar keeps the colour it started with, so after switching
   // light and dark the app restarts itself (once the icon has turned), keeping your place.
+  const [searching, setSearching] = useState(false);
+  const closeSearch = useCallback(() => setSearching(false), []);
+  // "/" or Ctrl/Cmd+K opens search.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+      if ((e.key === '/' && !typing) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) {
+        e.preventDefault();
+        setSearching(true);
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
   const switchTheme = (t: 'light' | 'dark') => {
     setTheme(t);
     if (!standalone) return;
@@ -278,6 +293,7 @@ export function App() {
           <span className="bump" aria-hidden />
         </nav>
         <main className="main">
+          <Corners away={chromeHidden && view === 'read'} peeking={peeking} resolved={resolved} switchTheme={switchTheme} onSearch={() => setSearching(true)} />
           <AnimatePresence mode="wait">
             <motion.div
               key={view}
@@ -305,9 +321,28 @@ export function App() {
       {/* A solid strip behind the phone's status bar, so text scrolling up there disappears under a clean
           edge instead of showing through the system's blur. */}
       <div className="status-cover" aria-hidden />
-      {/* Light / dark: a sun or a moon in the top right corner. It steps aside with the reader's header. */}
+      <AnimatePresence>{searching && <SearchSheet onClose={closeSearch} />}</AnimatePresence>
+    </>
+  );
+}
+
+const TEXT_SCALES = [0.84, 0.92, 1, 1.1, 1.22];
+
+/**
+ * The corner buttons over the page: light / dark and text size top left, search top right. They step
+ * aside with the reader's header.
+ */
+function Corners({ away, peeking, resolved, switchTheme, onSearch }: { away: boolean; peeking: boolean; resolved: 'light' | 'dark'; switchTheme: (t: 'light' | 'dark') => void; onSearch: () => void }) {
+  const textSize = useStore((s) => s.textSize);
+  const setTextSize = useStore((s) => s.setTextSize);
+  useEffect(() => {
+    document.documentElement.style.setProperty('--ts', String(TEXT_SCALES[textSize] ?? 1));
+  }, [textSize]);
+  return (
+    <>
+      <div className={`corners corners-l ${away ? 'away' : ''}`}>
       <button
-        className={`theme-fab ${chromeHidden && view === 'read' ? 'away' : ''} ${peeking ? 'peeking' : ''}`}
+        className="theme-fab"
         title={resolved === 'dark' ? 'Switch to light' : 'Switch to dark'}
         aria-label={resolved === 'dark' ? 'Switch to light' : 'Switch to dark'}
         onClick={() => switchTheme(resolved === 'dark' ? 'light' : 'dark')}
@@ -324,6 +359,21 @@ export function App() {
           </motion.span>
         </AnimatePresence>
       </button>
+      <button
+        className="theme-fab size-fab"
+        title={`Text size ${textSize + 1} of 5`}
+        aria-label={`Text size ${textSize + 1} of 5: make it ${textSize === 4 ? 'smallest' : 'larger'}`}
+        onClick={() => setTextSize((textSize + 1) % 5)}
+      >
+        <IconTextSize />
+        <span className="size-dots" aria-hidden>{[0, 1, 2, 3, 4].map((i) => <i key={i} className={i <= textSize ? 'on' : ''} />)}</span>
+      </button>
+      </div>
+      <div className={`corners corners-r ${away ? 'away' : ''} ${peeking ? 'peeking' : ''}`}>
+        <button className="theme-fab" title="Search" aria-label="Search verses, books, people and places" onClick={onSearch}>
+          <IconSearch />
+        </button>
+      </div>
     </>
   );
 }

@@ -137,6 +137,12 @@ const people = theo('people.json').filter((p) => !SKIP.has(p.fields.personLookup
 const byRec = new Map(people.map((p) => [p.id, p]));
 const verses = theo('verses.json');
 
+// Words that name a people (src/data/groups.ts: Amorites, Benjamites): those link to the group, so
+// they are never a person's spelling, and a record that is only a people ("the Amorite") is dropped.
+const GROUP_FORMS = new Set();
+for (const m of fs.readFileSync('src/data/groups.ts', 'utf8').matchAll(/\[((?:'[^']+',?\s*)+)\], '/g))
+  for (const x of m[1].matchAll(/'([^']+)'/g)) GROUP_FORMS.add(x[1]);
+
 /** For each person: the verses naming them, and the BSB spelling found there. */
 const seen = new Map(); // rec → [{ref, book, ch, v, spelling}]
 for (const vr of verses) {
@@ -156,8 +162,65 @@ for (const vr of verses) {
       if (d < bestD) { bestD = d; best = w; }
     }
     const list = seen.get(rec) ?? [];
-    list.push({ ref, book, ch: Number(ch), v: Number(v), spelling: best && bestD <= 0.34 ? best : null });
+    list.push({ ref, book, ch: Number(ch), v: Number(v), spelling: best && bestD <= 0.34 && !GROUP_FORMS.has(best) ? best : null });
     seen.set(rec, list);
+  }
+}
+
+for (const [rec, list] of seen) {
+  const n = byRec.get(rec).fields.name;
+  if (!list.some((x) => x.spelling) && (GROUP_FORMS.has(n) || GROUP_FORMS.has(`${n}s`))) seen.delete(rec);
+}
+
+// ---------------------------------------------------------------- other translations' spellings
+
+// The same verses in other translations (bible.helloao.org complete.json files, downloaded into
+// .cache/tr as the README describes): the reader links "Sheth" in the KJV to the same person
+// as the BSB's "Seth", and a card lists every spelling.
+const TRANSLATIONS = {
+  eng_kjv: 'KJV', ENGWEBP: 'WEB', eng_net: 'NET', eng_leb: 'LEB', eng_asv: 'ASV', eng_ylt: 'YLT', eng_lsv: 'LSV',
+  eng_dby: 'Darby', eng_gnv: 'Geneva', eng_dra: 'DRA', eng_bbe: 'BBE', eng_jps: 'JPS', eng_tnt: 'Tyndale',
+};
+/** Capitalised words of a verse that could be names (not sentence-starting everyday words). */
+const nameWords = (text) =>
+  (text.match(/\p{L}[\p{L}'’-]*/gu) ?? []).map((w) => w.replace(/['’]s?$/, '')).filter((w) => /^\p{Lu}\p{Ll}/u.test(w) && !everyday(w));
+const trWords = {}; // translation → ref → name words
+for (const [file, short] of Object.entries(TRANSLATIONS)) {
+  const p = `.cache/tr/${file}.json`;
+  if (!fs.existsSync(p)) continue;
+  const m = new Map();
+  for (const b of JSON.parse(fs.readFileSync(p, 'utf8')).books)
+    for (const c of b.chapters)
+      for (const item of c.chapter.content) {
+        if (item.type !== 'verse') continue;
+        const text = item.content.map((x) => (typeof x === 'string' ? x : x.text ?? '')).join(' ');
+        m.set(`${b.id} ${c.chapter.number}:${item.number}`, nameWords(text));
+      }
+  trWords[short] = m;
+}
+// BSB name words per verse, in order, for lining names up by position.
+const bsbNames = (ref) => (bsb.get(ref) ?? []).filter((w) => /^\p{Lu}\p{Ll}/u.test(w) && !everyday(w));
+
+/** For each sighting with a BSB spelling: the spelling each other translation uses in that verse. */
+for (const list of seen.values()) for (const s of list) {
+  if (!s.spelling) continue;
+  s.alt = {};
+  const order = bsbNames(s.ref);
+  const rank = order.indexOf(s.spelling);
+  /** Whether a word is nearer this person's spelling than any other name in the BSB verse. */
+  const ours = (w) => order.every((o) => o === s.spelling || dist(w, o) > dist(w, s.spelling));
+  for (const [short, m] of Object.entries(trWords)) {
+    const words = m.get(s.ref);
+    if (!words?.length || words.includes(s.spelling)) continue;
+    let best = null, bestD = 1;
+    for (const w of words) {
+      const d = dist(w, s.spelling);
+      if (d < bestD) { bestD = d; best = w; }
+    }
+    // Close enough by spelling, or (Kenan / Cainan) in the same place in a list of names that lines up.
+    if (best && bestD <= 0.34 && !order.includes(best) && ours(best) && best !== `${s.spelling}s`) s.alt[best] = [...(s.alt[best] ?? []), short];
+    else if (rank >= 0 && words.length === order.length && dist(words[rank], s.spelling) <= 0.6 && !order.includes(words[rank]) && ours(words[rank]))
+      s.alt[words[rank]] = [...(s.alt[words[rank]] ?? []), short];
   }
 }
 
@@ -245,6 +308,12 @@ function describe(p, list) {
 
 // ---------------------------------------------------------------- output
 
+// Names of people the Bible names often: another translation's word that is one of these (Elisha
+// where the BSB has Elijah) is a different person, not a spelling.
+const famous = new Set();
+for (const list of seen.values()) if (list.length >= 20) for (const s of list) if (s.spelling) famous.add(s.spelling);
+const isVariant = (w, own) => !own.includes(w) && !own.some((n) => w === `${n}s`) && !famous.has(w);
+
 const outPeople = [];
 const idOf = new Map();
 for (const p of people) {
@@ -260,6 +329,15 @@ for (const p of people) {
   const spell = new Map();
   for (const s of list) if (s.spelling) spell.set(s.spelling, (spell.get(s.spelling) ?? 0) + 1);
   const names = [...spell.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s);
+  // Other translations' spellings, with the translations that use each.
+  const altMap = new Map();
+  for (const s of list) for (const [w, trs] of Object.entries(s.alt ?? {})) {
+    if (!isVariant(w, names)) continue;
+    const e = altMap.get(w) ?? new Set();
+    for (const t of trs) e.add(t);
+    altMap.set(w, e);
+  }
+  const alt = [...altMap].map(([w, trs]) => [w, [...trs].join(' ')]);
   const base = names[0] && dist(names[0], f.name) > 0 ? names[0] : f.name;
   const name = f.surname && !base.includes(f.surname) ? `${base} ${f.surname}` : base.replace(/^(.*?) - (.*)$/, '$1 ($2)');
   const year = f.minYear ?? f.birthYear;
@@ -275,6 +353,7 @@ for (const p of people) {
     curated: curatedOf.has(p.id) || undefined,
     name,
     names: names.length ? names : undefined,
+    alt: alt.length ? alt : undefined,
     g: f.gender === 'Female' ? 'F' : f.gender === 'Male' ? 'M' : undefined,
     era,
     summary: curatedOf.has(p.id) ? undefined : describe(p, list),
@@ -294,6 +373,7 @@ for (const p of outPeople) {
   else {
     m.n += p.n;
     m.names = [...new Set([...(m.names ?? []), ...(p.names ?? [])])];
+    if (p.alt) m.alt = [...(m.alt ?? []), ...p.alt];
   }
 }
 
@@ -311,6 +391,19 @@ for (const p of people) {
     (e[id] ??= new Set()).add(s.v);
   }
 }
+// Other translations' spellings, always pinned to their verses, unless the BSB uses that word for
+// someone in the chapter (then the BSB's link stands).
+const variants = {};
+for (const p of people) {
+  const id = idOf.get(p.id);
+  if (!id) continue;
+  for (const s of seen.get(p.id)) for (const w of Object.keys(s.alt ?? {})) {
+    if (!isVariant(w, [s.spelling])) continue;
+    const key = `${s.book}:${s.ch}`;
+    const row = (variants[key] ??= {});
+    ((row[w] ??= {})[id] ??= new Set()).add(s.v);
+  }
+}
 const chapterOut = {};
 for (const [key, row] of Object.entries(chapters)) {
   const list = [];
@@ -320,6 +413,13 @@ for (const [key, row] of Object.entries(chapters)) {
     for (const [id, vs] of entries) list.push(verseOnly ? [spelling, id, [...vs].sort((a, b) => a - b)] : [spelling, id]);
   }
   chapterOut[key] = list;
+}
+for (const [key, row] of Object.entries(variants)) {
+  const list = (chapterOut[key] ??= []);
+  for (const [w, ids] of Object.entries(row)) {
+    if (chapters[key]?.[w]) continue;
+    for (const [id, vs] of Object.entries(ids)) list.push([w, id, [...vs].sort((a, b) => a - b)]);
+  }
 }
 
 // ---------------------------------------------------------------- a layout for the People view

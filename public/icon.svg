@@ -1,12 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3a58cc"/>
-      <stop offset="1" stop-color="#1c2a72"/>
+    <radialGradient id="bg" cx="0.5" cy="0.28" r="0.85">
+      <stop offset="0" stop-color="#34449a"/>
+      <stop offset="0.55" stop-color="#1d2665"/>
+      <stop offset="1" stop-color="#0f1438"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6dc93"/>
+      <stop offset="1" stop-color="#c99a3e"/>
     </linearGradient>
+    <linearGradient id="pageL" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#e6dcc6"/>
+      <stop offset="0.25" stop-color="#faf6ec"/>
+      <stop offset="1" stop-color="#f3ecdb"/>
+    </linearGradient>
+    <linearGradient id="pageR" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e6dcc6"/>
+      <stop offset="0.25" stop-color="#faf6ec"/>
+      <stop offset="1" stop-color="#f3ecdb"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f6dc93" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#f6dc93" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="128" height="128" rx="28" fill="url(#g)"/>
-  <path d="M30 40c12-6 24-6 34 2v52c-10-8-22-8-34-2z" fill="#f6f3ec" opacity=".95"/>
-  <path d="M98 40c-12-6-24-6-34 2v52c10-8 22-8 34-2z" fill="#f6f3ec" opacity=".8"/>
-  <circle cx="64" cy="28" r="6" fill="#e8c46a"/>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Dawn light rising from the open book -->
+  <circle cx="256" cy="232" r="170" fill="url(#glow)"/>
+  <g stroke="url(#gold)" stroke-linecap="round" stroke-width="4.5" opacity="0.8">
+    <path d="M256 206 V150"/>
+    <path d="M226 210 L200 160" opacity="0.75"/>
+    <path d="M286 210 L312 160" opacity="0.75"/>
+    <path d="M202 222 L160 186" opacity="0.5"/>
+    <path d="M310 222 L352 186" opacity="0.5"/>
+  </g>
+  <path d="M256 84 C259 106 262 109 284 112 C262 115 259 118 256 140 C253 118 250 115 228 112 C250 109 253 106 256 84 Z" fill="url(#gold)"/>
+  <!-- The open book -->
+  <path d="M256 236 C214 206 156 198 100 210 V368 C156 356 214 362 256 392 Z" fill="url(#pageL)"/>
+  <path d="M256 236 C298 206 356 198 412 210 V368 C356 356 298 362 256 392 Z" fill="url(#pageR)"/>
+  <!-- Gilt edges and the ribbon -->
+  <path d="M100 368 C156 356 214 362 256 392 C298 362 356 356 412 368" fill="none" stroke="url(#gold)" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M256 236 V392" stroke="#d8cdb4" stroke-width="3"/>
+  <path d="M262 380 V438 L276 424 L290 438 V372" fill="#b8423a"/>
 </svg>

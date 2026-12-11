@@ -11,6 +11,8 @@ interface Raw {
   curated?: boolean;
   name: string;
   names?: string[];
+  /** Other translations' spellings: [spelling, "KJV ASV …"]. */
+  alt?: [string, string][];
   g?: 'M' | 'F';
   era: EraId;
   summary?: string;
@@ -45,8 +47,10 @@ export function loadAllPeople() {
       if (known) {
         known.n = r.n;
         known.g = r.g;
+        known.names = r.names;
+        known.alt = r.alt;
       } else {
-        const p: Person = { id: r.id, name: r.name, era: r.era, summary: r.summary ?? '', refs: r.refs, minor: true, n: r.n, g: r.g, group: r.group };
+        const p: Person = { id: r.id, name: r.name, era: r.era, summary: r.summary ?? '', refs: r.refs, minor: true, n: r.n, g: r.g, group: r.group, names: r.names, alt: r.alt };
         PEOPLE.push(p);
         PERSON_BY_ID[p.id] = p;
       }

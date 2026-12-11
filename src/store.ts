@@ -50,6 +50,9 @@ interface State {
   setTheme: (t: State['theme']) => void;
   openRef: (r: Ref) => void;
   goChapter: (book: string, chapter: number) => void;
+  /** Reading text size, 0 (smallest) to 4; 2 is the default. */
+  textSize: number;
+  setTextSize: (n: number) => void;
   selectVerse: (v: number | null) => void;
   toggleCommentary: (id: string) => void;
   peek: (f: Focus | null) => void;
@@ -69,6 +72,8 @@ export const useStore = create<State>()(
       chapter: 1,
       highlight: null,
       selectedVerse: null,
+      textSize: 2,
+      setTextSize: (textSize) => set({ textSize }),
       commentaries: ['matthew-henry', 'adam-clarke', 'scofield', 'catena', 'tyndale'],
       focus: null,
       topic: null,
@@ -111,6 +116,7 @@ export const useStore = create<State>()(
         translation: s.translation,
         compareWith: s.compareWith,
         theme: s.theme,
+        textSize: s.textSize,
         book: s.book,
         chapter: s.chapter,
         commentaries: s.commentaries,

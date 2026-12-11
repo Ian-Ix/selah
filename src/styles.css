@@ -181,19 +181,31 @@ input, select { font: inherit; color: inherit; font-size: 16px; }
 }
 .radial-close svg { width: 20px; height: 20px; }
 
-/* Light / dark, top right */
+/* Corner buttons over the page: light / dark and text size top left, search top right. */
+.corners {
+  position: absolute; z-index: 25; top: calc(10px + var(--safe-t)); display: flex; gap: 8px;
+  transition: transform 0.35s var(--ease), opacity 0.3s var(--ease);
+}
+.corners-l { left: calc(12px + env(safe-area-inset-left, 0px)); }
+.corners-r { right: calc(12px + env(safe-area-inset-right, 0px)); }
+.app.rail-left .corners-l { left: 12px; }
+.app.rail-right .corners-r { right: 12px; }
+.corners.away { transform: translateY(-140%); opacity: 0; pointer-events: none; }
+@media (min-width: 761px) { .corners.peeking { opacity: 0; pointer-events: none; } }
 .theme-fab {
-  position: fixed; z-index: 25; top: calc(10px + var(--safe-t)); right: 12px; display: grid; place-items: center; width: 38px; height: 38px;
+  position: relative; display: grid; place-items: center; width: 38px; height: 38px; padding: 0;
   border: 1px solid var(--line); border-radius: 50%; background: color-mix(in srgb, var(--panel-solid) 85%, transparent); color: var(--ink-2);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); transition: transform 0.35s var(--ease), opacity 0.3s var(--ease);
 }
 .theme-fab > span { display: grid; place-items: center; }
 .theme-fab svg { width: 19px; height: 19px; }
 @media (hover: hover) { .theme-fab:hover { color: var(--ink); border-color: var(--ink-3); } }
-.theme-fab.away { transform: translateY(-140%); opacity: 0; pointer-events: none; }
-@media (min-width: 761px) { .theme-fab.peeking { opacity: 0; pointer-events: none; } }
-/* Room for it where views put controls in the top right. */
-.toolbar, .vhead { padding-right: 60px !important; }
+.size-fab svg { margin-top: -4px; }
+.size-dots { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }
+.size-dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: 0.25; }
+.size-dots i.on { opacity: 0.9; }
+/* Room for the corner buttons where views put headings and controls along the top. */
+.toolbar, .vhead { padding-right: 60px !important; padding-left: 108px !important; }
 .reader:not(.stack) .side .tabs { padding-right: 56px; }
 .compass { top: calc(62px + var(--safe-t)) !important; }
 
@@ -248,7 +260,7 @@ input, select { font: inherit; color: inherit; font-size: 16px; }
 .cmv-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 12px; font: 500 28px var(--serif); }
 .cmv-title .link-btn { font: 600 13px var(--sans); }
 .cmv-intro { margin-bottom: 16px; }
-.cmv-body { font: 400 18px/1.65 var(--serif); color: var(--ink); white-space: pre-line; }
+.cmv-body { font: 400 calc(18px * var(--ts, 1))/1.65 var(--serif); color: var(--ink); white-space: pre-line; }
 .cmv-lead { margin-bottom: 18px; color: var(--ink-2); }
 .cmv-verse { margin: 0 0 22px; }
 .cmv-ref { margin-bottom: 4px; padding: 0; border: 0; background: none; color: var(--accent); font: 600 13px var(--sans); }
@@ -299,7 +311,7 @@ select.select {
 .chapter-title { margin: 0 0 4px; font: 500 clamp(40px, 6vw, 58px)/1 var(--serif); letter-spacing: -0.015em; }
 .chapter-sub { margin: 0 0 28px; color: var(--ink-3); font-size: 13px; }
 .col-head { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-bottom: 18px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.text { font: 400 21px/1.75 var(--serif); color: var(--ink); text-wrap: pretty; hanging-punctuation: first; }
+.text { font: 400 calc(21px * var(--ts, 1))/1.75 var(--serif); color: var(--ink); text-wrap: pretty; hanging-punctuation: first; }
 .text h3 { margin: 30px 0 8px; font: 600 13px/1.3 var(--sans); color: var(--ink-3); letter-spacing: 0.02em; }
 .verse { border-radius: 6px; padding: 1px 2px; transition: background 0.35s var(--ease); cursor: text; }
 .verse.poetry { display: block; padding-left: 1.4em; text-indent: -1em; }
@@ -336,7 +348,7 @@ select.select {
 .cm-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .cm-head b { font-size: 13.5px; }
 .cm-tag { margin-left: auto; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
-.cm-body { font: 400 16px/1.6 var(--serif); color: var(--ink-2); white-space: pre-line; max-height: 260px; overflow: hidden; mask-image: linear-gradient(#000 75%, transparent); }
+.cm-body { font: 400 calc(16px * var(--ts, 1))/1.6 var(--serif); color: var(--ink-2); white-space: pre-line; max-height: 260px; overflow: hidden; mask-image: linear-gradient(#000 75%, transparent); }
 .cm-body.open { max-height: none; mask-image: none; }
 .cm-more { margin-top: 6px; border: 0; background: none; padding: 0; color: var(--accent); font-size: 12.5px; font-weight: 600; }
 .persp { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
@@ -402,7 +414,7 @@ select.select {
 
 /* Excerpt */
 .excerpt { margin: 6px 0 0; }
-.excerpt-text { font: 400 17px/1.6 var(--serif); color: var(--ink); }
+.excerpt-text { font: 400 calc(17px * var(--ts, 1))/1.6 var(--serif); color: var(--ink); }
 .excerpt-text sup { font: 600 9.5px var(--sans); color: var(--ink-3); margin-right: 3px; }
 .excerpt-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .excerpt-ref { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
@@ -732,7 +744,7 @@ select.select {
   .persp .chip { flex: none; }
   .tabs { padding-top: 10px; }
   .page { padding-top: calc(var(--bar-h, 0px) + 22px); }
-  .text { font-size: 19.5px; }
+  .text { font-size: calc(19.5px * var(--ts, 1)); }
   .page.compare .page-inner { grid-template-columns: 1fr; }
   .toolbar { padding: calc(4px + var(--safe-t)) 60px 8px 12px; row-gap: 6px; }
   .ref-btn { font-size: 22px; }
@@ -807,7 +819,6 @@ select.select {
   /* The page keeps clear of the notch on the far side. */
   .app.rail-right .main > .view { left: env(safe-area-inset-left, 0px); }
   .app.rail-left .main > .view { right: env(safe-area-inset-right, 0px); }
-  .app.rail-left ~ .theme-fab { right: calc(12px + env(safe-area-inset-right, 0px)); }
 }
 
 /* Comparing upright: the two translations interleave verse by verse in one column. */
@@ -848,7 +859,7 @@ select.select {
   .reader-main > .toolbar > .next-ch { order: 3; }
   .reader-main > .toolbar > .grow { display: none; }
   .reader-main > .toolbar > .tr-row { order: 4; }
-  .theme-fab { top: calc(18px + var(--safe-t)); }
+  .corners { top: calc(18px + var(--safe-t)); }
 }
 
 /* Phone bar in the reader: Read becomes Context, in gold so the change is plain. */
@@ -860,7 +871,7 @@ select.select {
 @media (orientation: landscape) and (max-height: 500px) { .ctx-btn { display: none !important; } }
 
 /* The theme button steps aside while the book and chapter picker is open. */
-body:has(.picker-wrap) .theme-fab { opacity: 0; pointer-events: none; }
+body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
 
 /* Whatever the cause, never let the page show through below the bar: its colour carries on down. */
 .rail::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 120px; background: inherit; pointer-events: none; }
@@ -874,3 +885,35 @@ body:has(.picker-wrap) .theme-fab { opacity: 0; pointer-events: none; }
 :root[data-theme='dark'] { --group: #e0a273; }
 .ent.group { text-decoration-color: color-mix(in srgb, var(--group) 60%, transparent); text-decoration-style: dotted; }
 .ent.group:hover { color: var(--group); background: color-mix(in srgb, var(--group) 12%, transparent); }
+
+.spellings { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+.spellings i { font-style: normal; font-size: 11.5px; color: var(--ink-3); }
+
+/* Search */
+.search-sheet { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: calc(56px + var(--safe-t)) 12px 12px; background: color-mix(in srgb, var(--bg) 45%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.search-box { width: min(620px, 100%); max-height: min(70vh, 640px); display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: var(--panel-solid); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25); }
+.search-field { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); color: var(--ink-3); }
+.search-field svg { width: 19px; height: 19px; flex: none; }
+.search-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 17px; padding: 10px 0; color: var(--ink); }
+.search-results { overflow-y: auto; padding: 6px; }
+.search-hit { display: grid; grid-template-columns: 10px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; align-items: center; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: none; text-align: left; color: var(--ink); }
+.search-hit .dot { grid-row: 1 / 3; width: 8px; height: 8px; border-radius: 50%; }
+.search-hit:hover, .search-hit:focus-visible { background: var(--accent-soft); outline: 0; }
+.search-label { font-weight: 600; font-size: 15px; }
+.search-sub { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-empty { padding: 18px 16px; color: var(--ink-3); font-size: 14px; }
+
+/* Upright phone with the study panel open: the same two-row header as without it, clear of the corners. */
+@media (max-width: 760px) {
+  .reader.split .reader-main > .toolbar { flex-wrap: wrap; overflow: visible; padding-top: calc(16px + var(--safe-t)) !important; }
+}
+/* Upright phones: slimmer corner buttons, and the chapter header centred in the room between them. */
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+  .corners { gap: 6px; }
+  .theme-fab { width: 34px; height: 34px; }
+  .theme-fab svg { width: 17px; height: 17px; }
+  .size-dots { bottom: 4px; }
+  .reader-main > .toolbar { padding-left: 90px !important; padding-right: 50px !important; }
+  .reader-main > .toolbar > .prev-ch, .reader-main > .toolbar > .next-ch { width: 32px; min-width: 32px; }
+  .vhead { padding-left: 98px !important; padding-right: 54px !important; }
+}
