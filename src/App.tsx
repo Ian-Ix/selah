@@ -326,7 +326,7 @@ export function App() {
   );
 }
 
-const TEXT_SCALES = [0.84, 0.92, 1, 1.1, 1.22];
+const TEXT_SCALES = [0.92, 1, 1.1, 1.22, 1.36];
 
 /**
  * The corner buttons over the page: light / dark and text size top left, search top right. They step
@@ -366,7 +366,6 @@ function Corners({ away, peeking, resolved, switchTheme, onSearch }: { away: boo
         onClick={() => setTextSize((textSize + 1) % 5)}
       >
         <IconTextSize />
-        <span className="size-dots" aria-hidden>{[0, 1, 2, 3, 4].map((i) => <i key={i} className={i <= textSize ? 'on' : ''} />)}</span>
       </button>
       </div>
       <div className={`corners corners-r ${away ? 'away' : ''} ${peeking ? 'peeking' : ''}`}>

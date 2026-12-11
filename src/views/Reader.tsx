@@ -605,15 +605,17 @@ export function Reader() {
     >
       <div className={`reader-main ${barHidden ? 'bar-hidden' : ''}`} ref={mainRef}>
         <div className="toolbar" ref={barRef}>
-          <button className="ref-btn" onClick={() => setPicker(true)}>
-            {b.name} {chapter} <small>▾</small>
-          </button>
+          {/* The chapter, centred on the screen between its previous and next arrows. */}
+          <div className="ch-nav">
+            <button className="icon-btn prev-ch" onClick={prev} aria-label="Previous chapter"><IconChevronL /></button>
+            <button className={`ref-btn ${`${b.name} ${chapter}`.length > 12 ? 'long' : ''}`} onClick={() => setPicker(true)}>
+              {b.name} {chapter} <small>▾</small>
+            </button>
+            <button className="icon-btn next-ch" onClick={next} aria-label="Next chapter"><IconChevronR /></button>
+          </div>
           <button className="chip ctx-btn" aria-pressed={panel} onClick={() => (panel ? closePanel() : setPanel(true))} title="People and places, original languages and commentaries for this chapter">
             <IconCompass /> Context
           </button>
-          <button className="icon-btn prev-ch" onClick={prev} aria-label="Previous chapter"><IconChevronL /></button>
-          <button className="icon-btn next-ch" onClick={next} aria-label="Next chapter"><IconChevronR /></button>
-          <span className="grow" />
           {/* Translation, the side-by-side toggle, and (when it is on) the second translation, on one line. */}
           <div className={`tr-row ${compareWith ? 'comparing' : ''}`}>
             <select className="select" value={translation} onChange={(e) => setTranslation(e.target.value)} aria-label="Translation">

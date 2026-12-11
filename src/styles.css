@@ -200,12 +200,8 @@ input, select { font: inherit; color: inherit; font-size: 16px; }
 .theme-fab > span { display: grid; place-items: center; }
 .theme-fab svg { width: 19px; height: 19px; }
 @media (hover: hover) { .theme-fab:hover { color: var(--ink); border-color: var(--ink-3); } }
-.size-fab svg { margin-top: -4px; }
-.size-dots { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }
-.size-dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: 0.25; }
-.size-dots i.on { opacity: 0.9; }
 /* Room for the corner buttons where views put headings and controls along the top. */
-.toolbar, .vhead { padding-right: 60px !important; padding-left: 108px !important; }
+.vhead { padding-right: 60px !important; padding-left: 108px !important; }
 .reader:not(.stack) .side .tabs { padding-right: 56px; }
 .compass { top: calc(62px + var(--safe-t)) !important; }
 
@@ -240,9 +236,17 @@ input, select { font: inherit; color: inherit; font-size: 16px; }
 .ctx-btn svg { width: 16px; height: 16px; }
 .tr-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tr-row .icon-btn { flex: none; }
-/* While comparing, the two translation pickers share the line and show the short names first. */
-.tr-row.comparing .select { flex: 1 1 0; min-width: 0; max-width: 260px; }
+/* While comparing, the two translation pickers share the line from edge to edge. */
+.tr-row.comparing { flex: 1 1 0; }
+.tr-row.comparing .select { flex: 1 1 0; min-width: 0; }
 @media (max-width: 760px) { .tr-row { flex: 1 1 100%; } .tr-row .select { flex: 1 1 0; min-width: 0; } }
+
+/* Reader header, the same in every layout: the chapter centred on the screen between its arrows,
+   clear of the corner buttons, then the translations on a row of their own. */
+.reader-main > .toolbar { justify-content: center; gap: 8px; padding: calc(14px + var(--safe-t)) 12px 10px; }
+.ch-nav { flex: 1 1 100%; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 38px; padding: 0 var(--corner-room, 104px); }
+.ch-nav .ref-btn { padding: 4px 8px; white-space: nowrap; }
+.ch-nav .ref-btn.long { font-size: 21px; }
 .cm-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 /* Commentaries view */
 .cmv-item { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: none; text-align: left; color: var(--ink); }
@@ -729,12 +733,7 @@ select.select {
   .reader.split.beside .split-handle .grip { width: 4px; height: 40px; }
   .split-handle:hover .grip, .split-handle.drag .grip, .split-handle:focus-visible .grip { opacity: 1; background: var(--accent); }
   /* Keep the text's share for text: one scrolling toolbar row and a smaller heading. */
-  .reader.split .toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-top: calc(8px + var(--safe-t)); padding-bottom: 8px; }
-  .reader.split .toolbar::-webkit-scrollbar { display: none; }
-  .reader.split .toolbar > * { flex: none; }
-  .reader.split .toolbar .grow { flex: 1 0 0; }
-  .reader.split .toolbar .select { max-width: 112px; }
-  .reader.split .ref-btn { font-size: 21px; white-space: nowrap; }
+  .reader.split .ref-btn { font-size: 21px; }
   .reader.split .page { padding-top: calc(var(--bar-h, 0px) + 16px); }
   .reader.split .chapter-title { font-size: 32px; }
   .reader.split .chapter-sub { margin-bottom: 14px; }
@@ -746,7 +745,6 @@ select.select {
   .page { padding-top: calc(var(--bar-h, 0px) + 22px); }
   .text { font-size: calc(19.5px * var(--ts, 1)); }
   .page.compare .page-inner { grid-template-columns: 1fr; }
-  .toolbar { padding: calc(4px + var(--safe-t)) 60px 8px 12px; row-gap: 6px; }
   .ref-btn { font-size: 22px; }
 }
 
@@ -853,12 +851,7 @@ select.select {
 /* Upright phones: the header starts a little lower (clear of Safari's blur under the status bar),
    with the chapter name centred between its previous and next arrows. */
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
-  .reader-main > .toolbar { padding: calc(16px + var(--safe-t)) 12px 8px !important; justify-content: center; column-gap: 2px; }
-  .reader-main > .toolbar > .prev-ch { order: 1; }
-  .reader-main > .toolbar > .ref-btn { order: 2; }
-  .reader-main > .toolbar > .next-ch { order: 3; }
-  .reader-main > .toolbar > .grow { display: none; }
-  .reader-main > .toolbar > .tr-row { order: 4; }
+  .reader-main > .toolbar { padding-top: calc(16px + var(--safe-t)); padding-bottom: 8px; }
   .corners { top: calc(18px + var(--safe-t)); }
 }
 
@@ -904,17 +897,15 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
 .search-empty { padding: 18px 16px; color: var(--ink-3); font-size: 14px; }
 
 /* Upright phone with the study panel open: the same two-row header as without it, clear of the corners. */
-@media (max-width: 760px) {
-  .reader.split .reader-main > .toolbar { flex-wrap: wrap; overflow: visible; padding-top: calc(16px + var(--safe-t)) !important; }
-}
 /* Upright phones: slimmer corner buttons, and the chapter header centred in the room between them. */
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
   .corners { gap: 6px; }
   .theme-fab { width: 34px; height: 34px; }
   .theme-fab svg { width: 17px; height: 17px; }
-  .size-dots { bottom: 4px; }
-  .reader-main > .toolbar { padding-left: 90px !important; padding-right: 50px !important; }
-  .reader-main > .toolbar > .prev-ch, .reader-main > .toolbar > .next-ch { width: 32px; min-width: 32px; }
+  .reader-main > .toolbar { --corner-room: 80px; }
+  .ch-nav { gap: 0; }
+  .ch-nav .prev-ch, .ch-nav .next-ch { width: 32px; min-width: 32px; }
+  .ch-nav .ref-btn.long { font-size: 18px; padding: 4px 4px; }
   .vhead { padding-left: 98px !important; padding-right: 54px !important; }
 }
 
