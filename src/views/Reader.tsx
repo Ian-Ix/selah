@@ -540,7 +540,9 @@ export function Reader() {
   }, []);
 
   useEffect(() => {
-    pageRef.current?.scrollTo({ top: 0 });
+    // A new chapter starts at the top, unless a verse in it was opened (search, a reference): the
+    // text scrolls to that verse instead.
+    if (!useStore.getState().highlight) pageRef.current?.scrollTo({ top: 0 });
     lastY.current = 0;
     setBarHidden(false);
     setTip(null);
