@@ -6,6 +6,7 @@ import { TRANSLATIONS, COMMENTARIES, PERSPECTIVE_COLORS } from '../data/sources'
 import { getChapter, getCommentary, type Chapter, type CommentaryChapter } from '../lib/api';
 import { annotate, type Target } from '../lib/annotate';
 import { isTyping } from '../lib/keys';
+import { useNoteTyping } from '../lib/useNoteTyping';
 import { parseHumanRef } from '../lib/refs';
 import { EVENTS } from '../data/events';
 import { PERSON_BY_ID } from '../data/people';
@@ -479,6 +480,8 @@ export function Reader() {
   const tab = useStore((s) => s.studyTab);
   const setTab = useStore((s) => s.setStudyTab);
   const [wordSel, setWordSel] = useState<WordSel | null>(null);
+  const readerRef = useRef<HTMLDivElement>(null);
+  const noteTyping = useNoteTyping(readerRef);
   // Shared with the phone bar, whose Context dome above Read opens and closes it.
   const panel = useStore((s) => s.panel);
   const setPanel = useStore((s) => s.setPanel);
@@ -512,7 +515,6 @@ export function Reader() {
     };
   }, []);
   const split = useStore((s) => s.split);
-  const readerRef = useRef<HTMLDivElement>(null);
   // On phones and tablets the panel shares the screen with the text: below it when the screen is
   // upright, beside it when it is sideways.
   const splitMode = narrow && panel;
@@ -709,7 +711,7 @@ export function Reader() {
       <AnimatePresence>
         {panel && (
           <motion.aside
-            className="side"
+            className={`side ${noteTyping ? 'typing' : ''}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

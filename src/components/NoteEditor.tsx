@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { formatRef } from '../lib/refs';
+import { formatRef, parseRef } from '../lib/refs';
 import { finishedRef, suggestRefs, type Suggestion } from '../lib/suggestRefs';
 import {
   addCustomTag, deleteNote, getNote, imageToDataUrl, notePlain, registerInserter, saveNote, useAllTags, useNotes, type Note,
@@ -14,6 +14,53 @@ function linkNode(ref: string) {
   a.contentEditable = 'false';
   a.textContent = formatRef(ref);
   return a;
+}
+
+/** One reference covering both, if they are neighbouring or overlapping verses of one chapter. */
+function joinRefs(a: string, b: string): string | null {
+  const x = parseRef(a), y = parseRef(b);
+  if (x.book !== y.book || x.chapter !== y.chapter || !x.verse || !y.verse) return null;
+  const xEnd = x.verseEnd ?? x.verse, yEnd = y.verseEnd ?? y.verse;
+  if (y.verse > xEnd + 1 || x.verse > yEnd + 1) return null;
+  const from = Math.min(x.verse, y.verse), to = Math.max(xEnd, yEnd);
+  return `${x.book} ${x.chapter}:${from}${to > from ? `-${to}` : ''}`;
+}
+
+/** The link next to this one with nothing but space between them, and that space. */
+function neighbour(a: Node, side: 'previousSibling' | 'nextSibling') {
+  const gap: ChildNode[] = [];
+  let n = a[side];
+  while (n?.nodeType === Node.TEXT_NODE && !n.textContent!.trim()) {
+    gap.push(n);
+    n = n[side];
+  }
+  return n instanceof HTMLElement && n.matches('a.vlink') && n.dataset.ref ? { link: n, gap } : null;
+}
+
+/** "John 1:4 John 1:5" becomes "John 1:4–5". */
+function joinNeighbours(a: HTMLElement) {
+  const set = (el: HTMLElement, ref: string) => {
+    el.dataset.ref = ref;
+    el.textContent = formatRef(ref);
+  };
+  let link = a;
+  // Filling the last gap can join a whole run, so each join looks again.
+  for (;;) {
+    const prev = neighbour(link, 'previousSibling');
+    const left = prev && joinRefs(prev.link.dataset.ref!, link.dataset.ref!);
+    if (prev && left) {
+      set(prev.link, left);
+      prev.gap.forEach((n) => n.remove());
+      link.remove();
+      link = prev.link;
+      continue;
+    }
+    const next = neighbour(link, 'nextSibling');
+    const right = next && joinRefs(link.dataset.ref!, next.link.dataset.ref!);
+    if (!next || !right) return;
+    set(link, right);
+    next.link.remove(); // the space stays: the caret may be in it
+  }
 }
 
 /** The bottom of what can be seen, above a phone's keyboard when it's up. */
@@ -58,7 +105,11 @@ export function NoteEditor({
 
   // The note's text goes in once; after that the page holds it and each change is saved from there.
   useEffect(() => {
-    if (body.current) body.current.innerHTML = getNote(noteId)?.html ?? '';
+    if (body.current) {
+      body.current.innerHTML = getNote(noteId)?.html ?? '';
+      // Last first, so each joins the one before it and the space between goes.
+      [...body.current.querySelectorAll<HTMLElement>('a.vlink[data-ref]')].reverse().forEach((a) => a.isConnected && joinNeighbours(a));
+    }
     lastRange.current = null;
   }, [noteId]);
 
@@ -85,7 +136,9 @@ export function NoteEditor({
     const last = nodes[nodes.length - 1];
     r.insertNode(frag);
     const after = document.createRange();
-    after.setStartAfter(last);
+    // Inside the text rather than after it: Safari draws the caret in the wrong place otherwise.
+    if (last.nodeType === Node.TEXT_NODE) after.setStart(last, (last as Text).length);
+    else after.setStartAfter(last);
     after.collapse(true);
     lastRange.current = after;
     if (document.activeElement === el) {
@@ -95,7 +148,12 @@ export function NoteEditor({
     }
     save();
   };
-  const insertLink = (ref: string, range?: Range | null) => insertAt([linkNode(ref), document.createTextNode(' ')], range);
+  const insertLink = (ref: string, range?: Range | null) => {
+    const a = linkNode(ref);
+    insertAt([a, document.createTextNode('\u00a0')], range);
+    joinNeighbours(a);
+    save();
+  };
   const insertImage = async (file: Blob) => {
     try {
       const img = document.createElement('img');
@@ -139,6 +197,7 @@ export function NoteEditor({
       // What was typed after it stays, with the caret still at its end.
       const rest = a.nextSibling;
       if (rest?.nodeType === Node.TEXT_NODE) getSelection()?.collapse(rest, Math.min(tail, (rest as Text).length));
+      joinNeighbours(a);
       save();
       return;
     }

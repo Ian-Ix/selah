@@ -357,6 +357,9 @@ select.select {
 .tab svg { flex: none; width: auto; height: 25px; }
 .tab[aria-selected='true'] { flex-grow: 1; color: var(--ink); background: var(--accent-soft); }
 .tab[aria-selected='true'] svg { color: var(--accent); }
+/* Writing with the on-screen keyboard up: the note gets the tab row's space too. */
+.side.typing .tabs { display: none; }
+body:has(.reader.beside .side.typing) .corners { opacity: 0; pointer-events: none; }
 .tab-name { overflow: hidden; text-overflow: ellipsis; animation: tab-name 0.35s var(--ease) both; }
 @keyframes tab-name { from { opacity: 0; transform: translateX(-6px); } }
 @media (hover: hover) { .tab[aria-selected='false']:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); } }
