@@ -99,14 +99,20 @@ export function OverlayLayer({
     });
   }, [reg]);
 
+  const canvasOf = (e: React.SyntheticEvent) => e.currentTarget.parentElement?.querySelector('.map-canvas canvas');
+  // A finger that lands on a pin or a name still pans and pinches the map. (The map follows its
+  // moves and its lifting on the document, so only the start and a cancel need passing on.)
+  const passTouch = (e: React.PointerEvent) => {
+    if (e.pointerType === 'touch') canvasOf(e)?.dispatchEvent(new PointerEvent(e.type, e.nativeEvent));
+  };
+
   return (
     <div
       className="map-overlay"
       // Zooming must work with the cursor over a pin or a name too.
-      onWheel={(e) => {
-        const canvas = (e.currentTarget.parentElement?.querySelector('.map-canvas canvas') ?? null) as HTMLCanvasElement | null;
-        canvas?.dispatchEvent(new WheelEvent('wheel', e.nativeEvent));
-      }}
+      onWheel={(e) => canvasOf(e)?.dispatchEvent(new WheelEvent('wheel', e.nativeEvent))}
+      onPointerDown={passTouch}
+      onPointerCancel={passTouch}
     >
       {areas.map((a) =>
         a.polity.anchor ? (

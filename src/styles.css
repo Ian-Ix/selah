@@ -59,7 +59,9 @@
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.35), 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
-* { box-sizing: border-box; min-width: 0; }
+/* Fingers scroll the page but never zoom it. Set on everything because each scrolling box starts
+   afresh; the map, timeline and network set `none` and do their own zooming. */
+* { box-sizing: border-box; min-width: 0; touch-action: pan-x pan-y; }
 html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--bg);
@@ -508,6 +510,7 @@ select.select {
 .map-view { overflow: hidden; }
 .map-canvas { position: absolute; inset: 0; touch-action: none; }
 .map-overlay { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.map-overlay, .map-overlay * { touch-action: none; }
 
 /* pins: the wrap sits on the ground point; the teardrop's tip touches it */
 .pin-wrap { position: absolute; left: 0; top: 0; width: 0; height: 0; visibility: hidden; will-change: transform; }

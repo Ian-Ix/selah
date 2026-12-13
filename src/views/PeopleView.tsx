@@ -199,7 +199,8 @@ export default function PeopleView() {
     const svg = svgRef.current!;
     const z = d3zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.12, 4])
-      .filter((e: Event) => e.type === 'wheel' || !(e.target as Element).closest?.('[data-node]'))
+      // One finger on a person drags them; two fingers zoom wherever they land.
+      .filter((e: Event) => e.type === 'wheel' || ((e as TouchEvent).touches?.length ?? 0) > 1 || !(e.target as Element).closest?.('[data-node]'))
       .on('zoom', (e) => setT(e.transform));
     zoomRef.current = z;
     select(svg).call(z).call(z.transform, homeView('web'));
@@ -247,6 +248,7 @@ export default function PeopleView() {
 
   // Dragging a node: in the web the simulation gently follows; around Jesus the node just moves.
   const drag = (id: string) => (e: React.PointerEvent) => {
+    if (!e.isPrimary) return;
     e.stopPropagation();
     const n = byId[id];
     const startX = e.clientX, startY = e.clientY;
@@ -259,6 +261,7 @@ export default function PeopleView() {
       sim.on('tick', () => force((x) => x + 1));
     }
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 3) moved = true;
       const x = ox + (ev.clientX - startX) / t.k, y = oy + (ev.clientY - startY) / t.k;
       if (free) {
@@ -270,9 +273,13 @@ export default function PeopleView() {
         n.fy = y;
       }
     };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
+      // A second finger turns the drag into a pinch.
+      if (ev.type === 'pointerdown') moved = true;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointerdown', up, true);
       if (!free) {
         n.fx = null; n.fy = null;
         sim.alphaTarget(0);
@@ -282,6 +289,8 @@ export default function PeopleView() {
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('pointerdown', up, true);
   };
 
   const neighbors = useMemo(() => {

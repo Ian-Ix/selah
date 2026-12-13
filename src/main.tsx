@@ -7,6 +7,9 @@ import '@fontsource/eb-garamond/400-italic.css';
 import '@fontsource-variable/inter';
 import './styles.css';
 import { App } from './App';
+import { lockPageZoom } from './lib/noZoom';
+
+lockPageZoom();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
