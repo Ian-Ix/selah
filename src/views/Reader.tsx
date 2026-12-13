@@ -6,7 +6,6 @@ import { TRANSLATIONS, COMMENTARIES, PERSPECTIVE_COLORS } from '../data/sources'
 import { getChapter, getCommentary, type Chapter, type CommentaryChapter } from '../lib/api';
 import { annotate, type Target } from '../lib/annotate';
 import { isTyping } from '../lib/keys';
-import { useNoteTyping } from '../lib/useNoteTyping';
 import { parseHumanRef } from '../lib/refs';
 import { EVENTS } from '../data/events';
 import { PERSON_BY_ID } from '../data/people';
@@ -481,7 +480,6 @@ export function Reader() {
   const setTab = useStore((s) => s.setStudyTab);
   const [wordSel, setWordSel] = useState<WordSel | null>(null);
   const readerRef = useRef<HTMLDivElement>(null);
-  const noteTyping = useNoteTyping(readerRef);
   // Shared with the phone bar, whose Context dome above Read opens and closes it.
   const panel = useStore((s) => s.panel);
   const setPanel = useStore((s) => s.setPanel);
@@ -543,7 +541,8 @@ export function Reader() {
   useEffect(() => {
     const bar = barRef.current, main = mainRef.current;
     if (!bar || !main) return;
-    const ro = new ResizeObserver(() => main.style.setProperty('--bar-h', `${bar.offsetHeight}px`));
+    // Its height is kept while it is set aside for writing a note.
+    const ro = new ResizeObserver(() => bar.offsetHeight && main.style.setProperty('--bar-h', `${bar.offsetHeight}px`));
     ro.observe(bar);
     return () => ro.disconnect();
   }, []);
@@ -711,7 +710,7 @@ export function Reader() {
       <AnimatePresence>
         {panel && (
           <motion.aside
-            className={`side ${noteTyping ? 'typing' : ''}`}
+            className="side"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
