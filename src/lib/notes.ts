@@ -16,7 +16,9 @@ export interface Note {
   updated: number;
 }
 
-export const STANDARD_TAGS = ['Personal devotions', 'Group study', 'Sermon notes'];
+export const STANDARD_TAGS = ['Personal devotions', 'Group study', 'Sermon notes', 'Questions'];
+/** A tag in its standard spelling if it is one, so a custom "questions" isn't a second Questions. */
+const standardTag = (t: string) => STANDARD_TAGS.find((s) => s.toLowerCase() === t.toLowerCase());
 
 const DB_NAME = 'selah-notes';
 const STORE = 'notes';
@@ -36,7 +38,7 @@ const subscribe = (f: () => void) => {
 function readTags(): string[] {
   try {
     const t = JSON.parse(localStorage.getItem(TAGS_KEY) ?? '[]');
-    return Array.isArray(t) ? t.filter((x) => typeof x === 'string') : [];
+    return Array.isArray(t) ? t.filter((x) => typeof x === 'string' && !standardTag(x)) : [];
   } catch {
     return [];
   }
@@ -79,7 +81,7 @@ export async function loadNotes() {
       r.onsuccess = () => resolve(r.result as Note[]);
       r.onerror = () => reject(r.error);
     });
-    notes = all.map((n) => ({ ...n, html: sanitize(n.html) }));
+    notes = all.map((n) => ({ ...n, html: sanitize(n.html), tags: [...new Set(n.tags.map((t) => standardTag(t) ?? t))] }));
   } catch (e) {
     console.warn('Notes could not be loaded', e);
   }
@@ -147,7 +149,9 @@ export const useActiveNoteId = () => useSyncExternalStore(subscribe, () => activ
 
 export function addCustomTag(tag: string) {
   const t = tag.trim().slice(0, 40);
-  if (!t || STANDARD_TAGS.some((s) => s.toLowerCase() === t.toLowerCase()) || customTags.some((s) => s.toLowerCase() === t.toLowerCase())) return t;
+  const known = standardTag(t);
+  if (known) return known;
+  if (!t || customTags.some((s) => s.toLowerCase() === t.toLowerCase())) return t;
   customTags = [...customTags, t];
   localStorage.setItem(TAGS_KEY, JSON.stringify(customTags));
   emit();
