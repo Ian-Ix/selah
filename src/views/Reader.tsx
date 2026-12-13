@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useStore } from '../store';
 import { BOOK_BY_ID, BOOKS, GENRE_COLORS } from '../data/books';
@@ -424,6 +424,19 @@ function SplitHandle({ container, vertical }: { container: RefObject<HTMLDivElem
   const split = useStore((s) => s.split);
   const setSplit = useStore((s) => s.setSplit);
   const [drag, setDrag] = useState(false);
+  // With the panel under the text, an open note keeps its place on screen while the bar moves: going
+  // down, the bar covers the lines at the top; going up, it uncovers them. Measured from where the
+  // drag began, so dragging back puts everything back.
+  const held = useRef<{ top: number; scroll: number } | null>(null);
+  const noteBody = () => (vertical ? container.current?.querySelector('.side-body:has(.note-editor)') : null);
+  const hold = () => {
+    const el = noteBody();
+    held.current = el ? { top: el.getBoundingClientRect().top, scroll: el.scrollTop } : null;
+  };
+  useLayoutEffect(() => {
+    const el = noteBody();
+    if (el && held.current) el.scrollTop = held.current.scroll + el.getBoundingClientRect().top - held.current.top;
+  }, [split]);
   const fromPointer = (e: RPointerEvent) => {
     const r = container.current?.getBoundingClientRect();
     if (!r) return;
@@ -442,6 +455,7 @@ function SplitHandle({ container, vertical }: { container: RefObject<HTMLDivElem
       onPointerDown={(e) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
+        hold();
         setDrag(true);
       }}
       onPointerMove={(e) => drag && fromPointer(e)}
@@ -453,6 +467,7 @@ function SplitHandle({ container, vertical }: { container: RefObject<HTMLDivElem
         if (e.key === grow || e.key === shrink) {
           e.preventDefault();
           e.stopPropagation();
+          hold();
           setSplit(split + (e.key === grow ? 0.05 : -0.05));
         }
       }}
