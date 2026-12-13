@@ -233,7 +233,7 @@ function BookPicker({ onClose }: { onClose: () => void }) {
         <div className="picker-top">
           <label className="search">
             <IconSearch />
-            <input autoFocus placeholder="Type a book or reference — e.g. “Rom 8:28”" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} />
+            <input placeholder="Type a book or reference — e.g. “Rom 8:28”" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} />
           </label>
           <button className="icon-btn" onClick={onClose} aria-label="Close"><IconClose /></button>
         </div>
@@ -594,7 +594,8 @@ export function Reader() {
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (isTyping(e)) return;
+      if (picker && e.key === 'Escape') return setPicker(false);
+      if (picker || isTyping(e)) return;
       if (e.key === 'ArrowLeft') prev();
       if (e.key === 'ArrowRight') next();
     };
