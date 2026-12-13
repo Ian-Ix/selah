@@ -53,8 +53,11 @@ export function VerseTip({ tip, onClose }: { tip: VerseTipState; onClose: () => 
   const { rect } = tip;
   const W = Math.min(340, window.innerWidth - 24);
   const left = Math.max(12, Math.min(rect.left + rect.width / 2 - W / 2, window.innerWidth - W - 12));
-  const below = rect.top < window.innerHeight / 2;
-  const style = below ? { left, top: rect.bottom + 8 } : { left, bottom: window.innerHeight - rect.top + 8 };
+  // On whichever side of the link has more room, counting a phone's keyboard.
+  const vv = window.visualViewport;
+  const top = vv?.offsetTop ?? 0;
+  const below = rect.top - top < top + (vv?.height ?? window.innerHeight) - rect.bottom;
+  const style = below ? { left, top: rect.bottom + 8 } : { left, bottom: document.documentElement.clientHeight - rect.top + 8 };
   const text = verses?.map((v) => (verses.length > 1 ? `${v.number} ${v.text}` : v.text)).join(' ') ?? '';
   const chapterName = formatRef({ book: r.book, chapter: r.chapter });
 

@@ -5,6 +5,7 @@ import { BOOK_BY_ID, BOOKS, GENRE_COLORS } from '../data/books';
 import { TRANSLATIONS, COMMENTARIES, PERSPECTIVE_COLORS } from '../data/sources';
 import { getChapter, getCommentary, type Chapter, type CommentaryChapter } from '../lib/api';
 import { annotate, type Target } from '../lib/annotate';
+import { isTyping } from '../lib/keys';
 import { parseHumanRef } from '../lib/refs';
 import { EVENTS } from '../data/events';
 import { PERSON_BY_ID } from '../data/people';
@@ -593,10 +594,9 @@ export function Reader() {
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (isTyping(e)) return;
       if (e.key === 'ArrowLeft') prev();
       if (e.key === 'ArrowRight') next();
-      if (e.key === '/' || (e.key === 'k' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); setPicker(true); }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);

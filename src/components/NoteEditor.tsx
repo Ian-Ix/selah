@@ -1,59 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BOOKS, BOOK_BY_ID } from '../data/books';
-import { formatRef, parseHumanRef } from '../lib/refs';
+import { formatRef } from '../lib/refs';
+import { finishedRef, suggestRefs, type Suggestion } from '../lib/suggestRefs';
 import {
   addCustomTag, deleteNote, getNote, imageToDataUrl, notePlain, registerInserter, saveNote, useAllTags, useNotes, type Note,
 } from '../lib/notes';
 import { IconChevronL } from './Icons';
-
-interface Suggestion {
-  label: string;
-  /** A finished reference: choosing it makes the link. */
-  ref?: string;
-  /** Only a book so far: choosing it writes the name and waits for the chapter. */
-  fill?: string;
-}
-
-/** What "/…" might mean: a verse of the note's own chapter (/16), a chapter and verse of its book
- *  (/3:16), or any book, chapter and verse (/john 3:16). */
-export function suggestRefs(q: string, here: { book: string; chapter: number }): Suggestion[] {
-  const s = q.trim();
-  if (!s) return [];
-  let m = s.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
-  if (m) {
-    const ref = `${here.book} ${here.chapter}:${m[1]}${m[2] ? `-${m[2]}` : ''}`;
-    return [{ label: formatRef(ref), ref }];
-  }
-  m = s.match(/^(\d+)\s*:\s*(\d+)(?:\s*-\s*(\d+))?$/);
-  if (m) {
-    if (Number(m[1]) < 1 || Number(m[1]) > BOOK_BY_ID[here.book].chapters) return [];
-    const ref = `${here.book} ${Number(m[1])}:${m[2]}${m[3] ? `-${m[3]}` : ''}`;
-    return [{ label: formatRef(ref), ref }];
-  }
-  m = s.toLowerCase().match(/^([1-3]?\s*[a-z][a-z .]*?)\s*(\d+)?(?:\s*[:.]\s*(\d+)?(?:\s*-\s*(\d+))?)?$/);
-  if (!m) return [];
-  const name = m[1].replace(/\./g, '').replace(/\s+/g, ' ').trim();
-  const compact = name.replace(/\s/g, '');
-  const books = BOOKS.filter((b) => {
-    const n = b.name.toLowerCase();
-    return n.startsWith(name) || n.replace(/\s/g, '').startsWith(compact) || b.id.toLowerCase() === compact;
-  });
-  const alias = parseHumanRef(name);
-  if (alias && !books.some((b) => b.id === alias.book)) books.unshift(BOOK_BY_ID[alias.book]);
-  return books.slice(0, 6).flatMap((b): Suggestion[] => {
-    if (!m![2]) return [{ label: b.name, fill: `${b.name} ` }];
-    const ch = Number(m![2]);
-    // One-chapter books are cited by verse alone ("Jude 5").
-    if (b.chapters === 1 && !m![3]) {
-      const ref = `${b.id} 1:${ch}`;
-      return [{ label: formatRef(ref), ref }];
-    }
-    if (ch < 1 || ch > b.chapters) return [];
-    const ref = `${b.id} ${ch}${m![3] ? `:${m![3]}${m![4] ? `-${m![4]}` : ''}` : ''}`;
-    return [{ label: formatRef(ref), ref }];
-  });
-}
 
 function linkNode(ref: string) {
   const a = document.createElement('a');
@@ -63,6 +15,9 @@ function linkNode(ref: string) {
   a.textContent = formatRef(ref);
   return a;
 }
+
+/** The bottom of what can be seen, above a phone's keyboard when it's up. */
+const screenBottom = () => (window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight);
 
 interface Autocomplete {
   node: Text;
@@ -95,6 +50,11 @@ export function NoteEditor({
   const [addingTag, setAddingTag] = useState(false);
   const here = note ? { book: note.book, chapter: note.chapter } : { book: 'JHN', chapter: 1 };
   const items = ac ? suggestRefs(ac.q, here) : [];
+  // For the listeners set up once, below.
+  const hereRef = useRef(here);
+  hereRef.current = here;
+  const acRef = useRef(ac);
+  acRef.current = ac;
 
   // The note's text goes in once; after that the page holds it and each change is saved from there.
   useEffect(() => {
@@ -153,16 +113,36 @@ export function NoteEditor({
   }, [noteId, acceptsVerses]);
 
   // "/" starts a reference: watch the text just before the caret.
-  const detect = () => {
+  const detect = (typed = false) => {
     const s = getSelection();
     const el = body.current;
     if (!s || !s.rangeCount || !s.isCollapsed || !el?.contains(s.anchorNode) || s.anchorNode?.nodeType !== Node.TEXT_NODE) return setAc(null);
     const node = s.anchorNode as Text;
     const off = s.anchorOffset;
-    const m = node.data.slice(0, off).match(/(^|[\s (])\/([^/\n]{0,24})$/);
+    const m = node.data.slice(0, off).match(/(^|[\s (])\/([^/\n]{0,48})$/);
     if (!m) return setAc(null);
     const start = off - m[2].length - 1;
     if (dismissed.current?.node === node && dismissed.current.start === start) return setAc(null);
+    // Typing on past a finished reference turns it into a link, where it stands.
+    const done = typed ? finishedRef(m[2], hereRef.current) : null;
+    if (done) {
+      const options = suggestRefs(done, hereRef.current);
+      const cur = acRef.current;
+      const pick = options[cur && cur.q === done ? cur.sel : 0] ?? options[0];
+      const tail = off - (start + 1 + done.length);
+      const r = document.createRange();
+      r.setStart(node, start);
+      r.setEnd(node, start + 1 + done.length);
+      setAc(null);
+      const a = linkNode(pick.ref!);
+      insertAt([a], r);
+      // What was typed after it stays, with the caret still at its end.
+      const rest = a.nextSibling;
+      if (rest?.nodeType === Node.TEXT_NODE) getSelection()?.collapse(rest, Math.min(tail, (rest as Text).length));
+      save();
+      return;
+    }
+    if (m[2].trim() && !suggestRefs(m[2], hereRef.current).length) return setAc(null);
     const r = document.createRange();
     r.setStart(node, start);
     r.setEnd(node, off);
@@ -322,14 +302,16 @@ export function NoteEditor({
         aria-multiline="true"
         aria-label="Note"
         data-placeholder={acceptsVerses ? 'Write here. Tap a verse in the text to link it, or type / and a reference (/16, /john 3:16).' : 'Write here. Type / and a reference (/john 3:16) to link a verse.'}
-        onInput={() => {
+        onInput={(e) => {
           dismissed.current = dismissed.current && body.current?.contains(dismissed.current.node) ? dismissed.current : null;
           save();
-          detect();
+          detect(!(e.nativeEvent as InputEvent).isComposing && !(e.nativeEvent as InputEvent).inputType?.startsWith('delete'));
         }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
         onDrop={onDrop}
+        // Tapping a link shows its verse; it shouldn't also bring up the keyboard.
+        onMouseDown={(e) => (e.target as HTMLElement).closest('a.vlink') && e.preventDefault()}
         onClick={onClick}
         onBlur={() => window.setTimeout(() => setAc(null), 150)}
       />
@@ -338,7 +320,8 @@ export function NoteEditor({
           className="ref-suggest"
           style={{
             left: Math.max(8, Math.min(ac.rect.left, window.innerWidth - 268)),
-            ...(ac.rect.bottom + 230 > window.innerHeight ? { bottom: window.innerHeight - ac.rect.top + 6 } : { top: ac.rect.bottom + 6 }),
+            // Above the line when there's no room under it, counting a phone's keyboard.
+            ...(ac.rect.bottom + 236 > screenBottom() ? { top: ac.rect.top - 6, transform: 'translateY(-100%)' } : { top: ac.rect.bottom + 6 }),
           }}
         >
           {items.length ? items.map((it, i) => (
@@ -355,7 +338,7 @@ export function NoteEditor({
               {it.fill && <span>…</span>}
             </button>
           )) : (
-            <div className="ref-suggest-hint">{ac.q.trim() ? 'No book by that name' : 'A verse here (/16) or anywhere (/john 3:16)'}</div>
+            <div className="ref-suggest-hint">A verse here (/16) or anywhere (/john 3:16)</div>
           )}
         </div>
       , document.body)}

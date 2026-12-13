@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { loadAllPeople } from './data/peopleAll';
+import { isTyping } from './lib/keys';
 import { loadNotes } from './lib/notes';
 import { useStore, type View } from './store';
 import { Reader } from './views/Reader';
@@ -161,8 +162,7 @@ export function App() {
   // "/" or Ctrl/Cmd+K opens search.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
-      if ((e.key === '/' && !typing) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) {
+      if ((e.key === '/' && !isTyping(e)) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) {
         e.preventDefault();
         setSearching(true);
       }
