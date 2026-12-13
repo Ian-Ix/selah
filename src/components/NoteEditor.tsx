@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { godToFix } from '../lib/capitalGod';
 import { formatRef, parseRef } from '../lib/refs';
 import { finishedRef, suggestRefs, type Suggestion } from '../lib/suggestRefs';
 import {
@@ -221,6 +222,27 @@ export function NoteEditor({
     return () => document.removeEventListener('selectionchange', f);
   }, []);
 
+  // The word last capitalized: changed back by hand, it stays that way.
+  const capitalized = useRef<{ in: Node; at: number } | null>(null);
+  const isNew = (where: Node, at: number) => {
+    if (at < 0 || (capitalized.current?.in === where && capitalized.current.at === at)) return false;
+    capitalized.current = { in: where, at };
+    return true;
+  };
+  /** "god" becomes "God" as the word is finished. */
+  const capitalize = (ended = false) => {
+    const r = lastRange.current;
+    const s = getSelection();
+    const live = s?.isCollapsed && body.current?.contains(s.anchorNode);
+    const node = live ? s!.anchorNode : r?.startContainer;
+    const off = live ? s!.anchorOffset : r?.startOffset ?? 0;
+    if (!(node instanceof Text) || !body.current?.contains(node)) return false;
+    const at = godToFix(node.data.slice(0, off), ended);
+    if (!isNew(node, at)) return false;
+    node.replaceData(at, 1, 'G');
+    return true;
+  };
+
   const choose = (it: Suggestion) => {
     if (!ac) return;
     if (it.ref) {
@@ -244,7 +266,10 @@ export function NoteEditor({
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (!ac) return;
+    if (!ac) {
+      if (e.key === 'Enter') capitalize(true);
+      return;
+    }
     if (e.key === 'Escape') {
       dismissed.current = { node: ac.node, start: ac.start };
       setAc(null);
@@ -322,7 +347,20 @@ export function NoteEditor({
         className="note-title"
         placeholder="Title"
         value={note.title}
-        onChange={(e) => saveNote({ id: note.id, title: e.target.value })}
+        onChange={(e) => {
+          const el = e.target;
+          const pos = el.selectionStart ?? el.value.length;
+          const at = (e.nativeEvent as InputEvent).inputType?.startsWith('delete') ? -1 : godToFix(el.value.slice(0, pos));
+          if (isNew(el, at)) {
+            el.value = `${el.value.slice(0, at)}G${el.value.slice(at + 1)}`;
+            el.setSelectionRange(pos, pos);
+          }
+          saveNote({ id: note.id, title: el.value });
+        }}
+        onBlur={(e) => {
+          const at = godToFix(e.target.value, true);
+          if (isNew(e.target, at)) saveNote({ id: note.id, title: `${e.target.value.slice(0, at)}G${e.target.value.slice(at + 1)}` });
+        }}
       />
       <div className="note-tags">
         {[...standard, ...custom].map((t) => (
@@ -363,8 +401,10 @@ export function NoteEditor({
         data-placeholder={acceptsVerses ? 'Write here. Tap a verse in the text to link it, or type / and a reference (/16, /john 3:16).' : 'Write here. Type / and a reference (/john 3:16) to link a verse.'}
         onInput={(e) => {
           dismissed.current = dismissed.current && body.current?.contains(dismissed.current.node) ? dismissed.current : null;
+          const typed = !(e.nativeEvent as InputEvent).isComposing && !(e.nativeEvent as InputEvent).inputType?.startsWith('delete');
+          if (typed) capitalize();
           save();
-          detect(!(e.nativeEvent as InputEvent).isComposing && !(e.nativeEvent as InputEvent).inputType?.startsWith('delete'));
+          detect(typed);
         }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
@@ -372,7 +412,10 @@ export function NoteEditor({
         // Tapping a link shows its verse; it shouldn't also bring up the keyboard.
         onMouseDown={(e) => (e.target as HTMLElement).closest('a.vlink') && e.preventDefault()}
         onClick={onClick}
-        onBlur={() => window.setTimeout(() => setAc(null), 150)}
+        onBlur={() => {
+          if (capitalize(true)) save();
+          window.setTimeout(() => setAc(null), 150);
+        }}
       />
       {ac && createPortal(
         <div
