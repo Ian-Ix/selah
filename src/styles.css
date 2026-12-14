@@ -623,13 +623,21 @@ select.select {
 .tl text { font-family: var(--sans); }
 .tl .axis text { font-size: 11px; fill: var(--ink-3); }
 .tl .lane-label { font: 600 12px var(--sans); fill: var(--ink-3); }
-.tl-zoom { position: absolute; bottom: calc(22px + var(--safe-b)); z-index: 6; display: flex; gap: 2px; padding: 4px; border-radius: 999px; transition: right 0.3s var(--ease); }
+/* Zoom buttons, in the header beside the dating switch. */
+.tl-zoom { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); }
 .tl-zoom button {
-  min-width: 36px; height: 36px; padding: 0 10px; border: 0; border-radius: 999px; background: none; cursor: pointer;
-  font: 500 20px/1 var(--sans); color: var(--ink);
+  min-width: 34px; height: 30px; padding: 0 10px; border: 0; border-radius: 999px; background: none; cursor: pointer;
+  font: 500 19px/1 var(--sans); color: var(--ink);
 }
 .tl-zoom button.wide { font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.tl-zoom button:hover { background: var(--accent-soft); }
+@media (hover: hover) { .tl-zoom button:hover { background: var(--accent-soft); } }
+/* The ruler of periods and years, held under the header while the sections scroll. */
+.tl-ruler { position: absolute; left: 0; right: 0; width: 100%; z-index: 4; display: block; pointer-events: none; }
+.tl-ruler text { font-family: var(--sans); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.tl-head { background: var(--bg); padding-bottom: 10px !important; }
+.tl-tools { display: flex; align-items: center; gap: 10px; }
+.chip-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--line-2); flex: none; }
+.chip-row .sub { align-self: center; flex: none; }
 
 /* ---------- People ---------- */
 .graph { position: absolute; inset: 0; }
@@ -662,10 +670,24 @@ select.select {
   /* On a phone the person's sheet lists the same relationships, and the card would cover it. */
   .rel-card { display: none; }
 }
+@media (max-width: 760px) {
+  /* Upright phone: the title between the corner buttons, then the sections and undated events in a
+     sideways-scrolling row, then dating and zoom. */
+  .vhead.tl-head { gap: 8px; padding: calc(12px + var(--safe-t)) 12px 10px !important; }
+  .tl-head h1 { flex: 1 0 100%; margin: 0; padding: 0 84px; text-align: center; font-size: 28px; line-height: 36px; }
+  .tl-tools { flex: 1 1 100%; justify-content: space-between; gap: 8px; }
+  .tl-tools .seg button { padding: 6px 10px; white-space: nowrap; }
+  .tl-zoom button { min-width: 32px; padding: 0 8px; }
+  .tl-hint { display: none; }
+  /* While an event or book is open, the header shrinks to its title. */
+  .tl-head.peeking > :not(h1) { display: none; }
+}
 /* A phone on its side: search and layout share a row, leaving the graph more height. */
 @media (max-width: 760px) and (orientation: landscape) {
   .people-find { flex: 1 1 200px; }
   .people-head .seg { flex: 1 1 300px; }
+  .tl-head .chip-row { flex: 1 1 200px; min-width: 0; margin-right: 0; }
+  .tl-tools { flex: 0 0 auto; }
 }
 
 /* A two-way switch (People: through time / around Jesus). */
