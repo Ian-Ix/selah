@@ -623,19 +623,59 @@ select.select {
 .tl text { font-family: var(--sans); }
 .tl .axis text { font-size: 11px; fill: var(--ink-3); }
 .tl .lane-label { font: 600 12px var(--sans); fill: var(--ink-3); }
-/* Zoom buttons, in the header beside the dating switch. */
-.tl-zoom { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); }
+/* The one row of controls: the period in view (with steps either side), the Show menu, and zoom. */
+.tl-bar { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tl-bar > * { position: relative; z-index: 1; }
+.tl-bar > .tl-scrim { position: fixed; inset: 0; z-index: 0; }
+.tl-era, .tl-zoom, .tl-show { height: 38px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); }
+.tl-era { display: flex; align-items: center; width: 250px; min-width: 0; padding: 0 2px; }
+.tl-step {
+  flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  font: 400 22px/1 var(--sans); color: var(--ink-2); padding-bottom: 3px;
+}
+.tl-step:disabled { opacity: 0.3; cursor: default; }
+.tl-era-name {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 6px;
+  border: 0; background: none; cursor: pointer; font: 600 14px var(--sans); color: var(--ink);
+}
+.tl-era-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-era-name i, .tl-menu i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.tl-era-name svg { flex: none; width: 12px; height: 12px; color: var(--ink-3); }
+.tl-show { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; cursor: pointer; font: 600 13.5px var(--sans); color: var(--ink); flex: none; }
+.tl-show svg { width: 15px; height: 15px; }
+.tl-show[aria-expanded='true'], .tl-era-name[aria-expanded='true'] span { color: var(--accent); }
+.tl-zoom { display: inline-flex; align-items: center; gap: 0; padding: 0 2px; flex: none; }
 .tl-zoom button {
-  min-width: 34px; height: 30px; padding: 0 10px; border: 0; border-radius: 999px; background: none; cursor: pointer;
+  width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; cursor: pointer;
   font: 500 19px/1 var(--sans); color: var(--ink);
 }
-.tl-zoom button.wide { font-size: 13px; font-weight: 600; color: var(--ink-2); }
-@media (hover: hover) { .tl-zoom button:hover { background: var(--accent-soft); } }
+@media (hover: hover) { .tl-zoom button:hover, .tl-step:not(:disabled):hover, .tl-show:hover { background: var(--accent-soft); } }
+.tl-menu {
+  position: absolute; top: calc(100% + 8px); z-index: 2; width: min(330px, calc(100vw - 24px)); max-height: min(70vh, 520px); overflow-y: auto;
+  padding: 6px; border-radius: 16px; border: 1px solid var(--line-2); background: var(--panel-solid); box-shadow: var(--shadow);
+}
+.tl-menu-era { left: 0; }
+.tl-menu-show { right: 0; padding: 8px; }
+.tl-menu-era button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: none;
+  cursor: pointer; text-align: left; font: 500 14px var(--sans); color: var(--ink);
+}
+.tl-menu-era button span { flex: 1; }
+.tl-menu-era button small { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-menu-era button.on { background: var(--accent-soft); font-weight: 600; }
+.tl-opt { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: 10px; cursor: pointer; }
+.tl-opt input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
+.tl-opt span { display: flex; flex-direction: column; min-width: 0; }
+.tl-opt b { font: 600 14px var(--sans); color: var(--ink); }
+.tl-opt small { font-size: 12px; color: var(--ink-3); }
+.tl-menu-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 10px; margin-top: 4px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.tl-menu-row.off span { opacity: 0.5; }
+.tl-menu-sec { padding: 10px 8px 6px; border-top: 1px solid var(--line); font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--ink-3); }
+.tl-undated { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 6px; }
 /* The ruler of periods and years, held under the header while the sections scroll. */
 .tl-ruler { position: absolute; left: 0; right: 0; width: 100%; z-index: 4; display: block; pointer-events: none; }
 .tl-ruler text { font-family: var(--sans); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .tl-head { background: var(--bg); padding-bottom: 10px !important; }
-.tl-tools { display: flex; align-items: center; gap: 10px; }
 .chip-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--line-2); flex: none; }
 .chip-row .sub { align-self: center; flex: none; }
 
@@ -671,23 +711,28 @@ select.select {
   .rel-card { display: none; }
 }
 @media (max-width: 760px) {
-  /* Upright phone: the title between the corner buttons, then the sections and undated events in a
-     sideways-scrolling row, then dating and zoom. */
-  .vhead.tl-head { gap: 8px; padding: calc(12px + var(--safe-t)) 12px 10px !important; }
+  /* Upright phone: the title between the corner buttons, then the one row of controls. */
+  .vhead.tl-head { gap: 8px; padding: calc(12px + var(--safe-t)) 12px 8px !important; }
   .tl-head h1 { flex: 1 0 100%; margin: 0; padding: 0 84px; text-align: center; font-size: 28px; line-height: 36px; }
-  .tl-tools { flex: 1 1 100%; justify-content: space-between; gap: 8px; }
-  .tl-tools .seg button { padding: 6px 10px; white-space: nowrap; }
-  .tl-zoom button { min-width: 32px; padding: 0 8px; }
-  .tl-hint { display: none; }
+  .tl-bar { flex: 1 1 100%; gap: 6px; }
+  .tl-era { flex: 1 1 auto; width: auto; }
+  .tl-show { padding: 0 11px; }
+  .tl-zoom button { width: 32px; }
+  .tl-step { width: 30px; }
+  .tl-era-name { padding: 0 2px; gap: 6px; }
+  .tl-era-name svg { display: none; }
   /* While an event or book is open, the header shrinks to its title. */
   .tl-head.peeking > :not(h1) { display: none; }
 }
 /* A phone on its side: search and layout share a row, leaving the graph more height. */
 @media (max-width: 760px) and (orientation: landscape) {
+  /* On its side the controls sit beside the title, so the header takes one row. */
+  .vhead.tl-head { padding-left: 100px !important; padding-right: 60px !important; flex-wrap: nowrap; }
+  .tl-head h1 { flex: 0 0 auto; padding: 0; margin-right: 4px; text-align: left; }
+  .tl-bar { flex: 1 1 0; }
+  .tl-era-name svg { display: block; }
   .people-find { flex: 1 1 200px; }
   .people-head .seg { flex: 1 1 300px; }
-  .tl-head .chip-row { flex: 1 1 200px; min-width: 0; margin-right: 0; }
-  .tl-tools { flex: 0 0 auto; }
 }
 
 /* A two-way switch (People: through time / around Jesus). */

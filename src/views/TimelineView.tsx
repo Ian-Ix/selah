@@ -23,6 +23,18 @@ const RULER = 46;
 const EV_FONT = 12;
 /** How far below the line the first row of event names sits (events with no room stay on the line). */
 const EV_ROW0 = 18;
+/** Where the open sections, the dating and the years in view are remembered. */
+const LANES_KEY = 'selah.tl.lanes';
+const MODE_KEY = 'selah.tl.mode';
+const VIEW_KEY = 'selah.tl.view';
+/** The periods, in order, with the years between the Testaments as one of them. */
+const BANDS = [
+  ...ERAS.filter((e) => e.range).map((e) => ({ id: e.id, name: e.name, color: e.color, range: e.range! })),
+  { id: 'between', name: 'Between the Testaments', range: [-400, -6] as [number, number], color: '#9a8f7a' },
+].sort((a, b) => a.range[0] - b.range[0]);
+/** Shorter names for the period button, where the full one would be cut off on a phone. */
+const SHORT: Record<string, string> = { return: 'Return', between: 'Between Testaments', exodus: 'Exodus & conquest' };
+const mid = (r: [number, number]) => (r[0] + r[1]) / 2;
 /** The three sections, each with its own accent so they read apart at a glance. */
 const SECTIONS = {
   events: { title: 'Events', sub: 'what happened, and when', color: '#b0702a' },
@@ -81,6 +93,13 @@ function packEvents(items: { at: number; span: [number, number] | number[] }[], 
   });
 }
 
+const baseFor = (W: number) => scaleLinear().domain(DOMAIN).range([PAD_L, W - PAD_L]);
+/** The years to show for a period: the period with a little to either side. */
+const eraView = (r: [number, number]): [number, number] => {
+  const pad = Math.max(8, (r[1] - r[0]) * 0.08);
+  return [r[0] - pad, r[1] + pad];
+};
+
 function niceTicks(a: number, b: number, px: number) {
   const span = b - a;
   const target = px / 110;
@@ -97,9 +116,19 @@ export default function TimelineView() {
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown>>();
   const { w, h } = useSize(wrap);
   const [t, setT] = useState<ZoomTransform>(zoomIdentity);
-  const [mode, setMode] = useState<'trad' | 'crit'>('trad');
+  const [mode, setMode] = useState<'trad' | 'crit'>(() => (localStorage.getItem(MODE_KEY) === 'crit' ? 'crit' : 'trad'));
   const [hoverBook, setHoverBook] = useState<string | null>(null);
-  const [lanes, setLanes] = useState({ events: true, span: true, written: true });
+  // Events alone to begin with; the other sections are turned on from the Show menu, and remembered.
+  const [lanes, setLanes] = useState(() => {
+    try {
+      return { events: true, span: false, written: false, ...JSON.parse(localStorage.getItem(LANES_KEY) ?? '{}') };
+    } catch {
+      return { events: true, span: false, written: false };
+    }
+  });
+  const [menu, setMenu] = useState<'era' | 'show' | null>(null);
+  useEffect(() => localStorage.setItem(LANES_KEY, JSON.stringify(lanes)), [lanes]);
+  useEffect(() => localStorage.setItem(MODE_KEY, mode), [mode]);
   const focus = useStore((s) => s.focus);
   const peek = useStore((s) => s.peek);
   // How far down the header reaches: the ruler sits under it, and the sections under that.
@@ -114,7 +143,18 @@ export default function TimelineView() {
     return () => ro.disconnect();
   }, []);
 
-  const base = useMemo(() => scaleLinear().domain(DOMAIN).range([PAD_L, Math.max(400, w) - PAD_L]), [w]);
+  const base = useMemo(() => baseFor(Math.max(400, w)), [w]);
+  // The years in view: where the timeline was left, or else the time of the patriarchs.
+  const view = useRef<[number, number]>(
+    (() => {
+      try {
+        const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null');
+        if (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && v[1] > v[0]) return v as [number, number];
+      } catch {}
+      return eraView(BANDS[0].range);
+    })(),
+  );
+  const saveT = useRef(0);
   const x = useMemo(() => t.rescaleX(base), [t, base]);
 
   useEffect(() => {
@@ -128,9 +168,23 @@ export default function TimelineView() {
       // event with ctrlKey set, and still zooms.
       // Touch is handled below, so a finger can also scroll the sections up and down.
       .filter((e) => e.type !== 'dblclick' && !e.type.startsWith('touch') && (e.type !== 'wheel' || e.ctrlKey))
-      .on('zoom', (e) => setT(e.transform));
+      .on('zoom', (e) => {
+        setT(e.transform);
+        const tr = e.transform as ZoomTransform;
+        const W = Math.max(400, w);
+        view.current = [baseFor(W).invert(-tr.x / tr.k), baseFor(W).invert((W - tr.x) / tr.k)];
+        clearTimeout(saveT.current);
+        saveT.current = window.setTimeout(() => localStorage.setItem(VIEW_KEY, JSON.stringify(view.current)), 400);
+      });
     zoomRef.current = z;
     select(svg).call(z);
+    // The same years stay in view through a resize or a turn of the phone.
+    {
+      const W = Math.max(400, w), b = baseFor(W);
+      const [a, c] = view.current;
+      const k = Math.min(MAX_K, Math.max(1, W / (b(c) - b(a))));
+      select(svg).call(z.transform, zoomIdentity.translate(-b(a) * k, 0).scale(k));
+    }
 
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey) return;
@@ -259,9 +313,9 @@ export default function TimelineView() {
   };
 
   // Smoothly zoom to a year range.
-  const zoomTo = (a: number, b: number) => {
+  const zoomTo = (a: number, b: number, room = 1.6) => {
     const W = Math.max(400, w);
-    const k = Math.min(MAX_K, Math.max(1, (W - 2 * PAD_L) / Math.abs(base(b) - base(a)) / 1.6));
+    const k = Math.min(MAX_K, Math.max(1, (W - 2 * PAD_L) / Math.abs(base(b) - base(a)) / room));
     const mid = base((a + b) / 2);
     animateTo(zoomIdentity.translate(W / 2 - mid * k, 0).scale(k));
   };
@@ -295,35 +349,52 @@ export default function TimelineView() {
   const undated = EVENTS.filter((e) => e.year === null);
   const personEvents = focus?.kind === 'person' ? new Set(dated.filter((e) => e.people.includes(focus.id)).map((e) => e.id)) : null;
 
-  // Each event's name goes right of its dot, or left of it where it would run off the screen; names
-  // are packed into rows so that none overlaps another, and an event with no row left shows only its dot.
-  const evLeft = dated.map((e) => x(e.year!) < w - 4 && x(e.year!) + 10 + textWidth(e.title, EV_FONT, 700) > w - 6 && x(e.year!) - 10 - textWidth(e.title, EV_FONT, 700) > 6);
-  const evRows = packEvents(dated.map((e, i) => {
-    const px = x(e.year!), tw = textWidth(e.title, EV_FONT, 700);
-    return { at: px, span: evLeft[i] ? [px - 14 - tw, px + 6] : [px - 6, px + 14 + tw] };
-  }), 6);
-  const evRowCount = Math.max(1, Math.max(...evRows) + 1);
-
   const spanBooks = BOOKS.filter((b) => b.span).sort((a, b) => a.span![0] - b.span![0]);
   const spanRows = pack(spanBooks, (b) => [x(b.span![0]), Math.max(x(b.span![1]), x(b.span![0]) + 4)]);
   const wrBooks = [...BOOKS].sort((a, b) => a[mode][0] - b[mode][0]);
   const wrRows = pack(wrBooks, (b) => [x(b[mode][0]), Math.max(x(b[mode][1]), x(b[mode][0]) + 4)]);
+  const spanN = Math.max(...spanRows) + 1, wrN = Math.max(...wrRows) + 1;
 
-  // The sections stack top to bottom, each a panel with a title strip over its content.
-  const TOP = head + RULER + 14;
-  const evTop = TOP - 4;
+  // The sections stack top to bottom, each a panel with a title strip over its content, and together
+  // they fill the screen: events take whatever height the books leave, and with events off the book
+  // rows grow a little.
+  const TOP = head + RULER + 12;
+  const bottom = h - 10;
+  const bookRows = (lanes.span ? spanN : 0) + (lanes.written ? wrN : 0);
+  const bookFixed = (lanes.span ? HEAD + 12 + GAP : 0) + (lanes.written ? HEAD + 12 + GAP : 0);
+  const EV_MIN = HEAD + 10 + EV_ROW0 + 5 * 24 + 12;
+  const spare = bottom - TOP - bookFixed - bookRows * ROW - (lanes.events ? EV_MIN : -GAP);
+  const rh = !lanes.events && bookRows && spare > 0 ? Math.min(26, ROW + spare / bookRows) : ROW;
+  const evSec = lanes.events ? EV_MIN + Math.max(0, spare) : 0;
+  const evInner = evSec - HEAD - 10 - EV_ROW0 - 12; // from the first row of names to the last
+
+  // Each event's name goes right of its dot, or left of it where it would run off the screen; names
+  // are packed into rows so that none overlaps another, and an event with no row left shows only its dot.
+  // Only events whose dot is on screen are shown; the rest would be names cut off at an edge.
+  const onScreen = dated.map((e) => x(e.year!) >= 2 && x(e.year!) <= w - 2);
+  const evLeft = dated.map((e) => x(e.year!) < w - 4 && x(e.year!) + 10 + textWidth(e.title, EV_FONT, 700) > w - 6 && x(e.year!) - 10 - textWidth(e.title, EV_FONT, 700) > 6);
+  const evRows = packEvents(dated.map((e, i) => {
+    const px = x(e.year!), tw = textWidth(e.title, EV_FONT, 700);
+    // Off-screen events take no room.
+    if (!onScreen[i]) return { at: px, span: [1e9 + i * 1e4, 1e9 + i * 1e4] };
+    return { at: px, span: evLeft[i] ? [px - 14 - tw, px + 6] : [px - 6, px + 14 + tw] };
+  }), Math.max(1, Math.floor(evInner / 24) + 1)).map((r, i) => (onScreen[i] ? r : -2));
+  const evRowCount = Math.max(1, Math.max(...evRows) + 1);
+  // The rows spread down the panel rather than bunching at its top.
+  const pitch = evRowCount > 1 ? Math.min(64, evInner / (evRowCount - 1)) : 24;
+
+  const evTop = TOP;
   const evBase = evTop + HEAD + 10; // the line the event dots hang from
-  const evEnd = lanes.events ? evBase + EV_ROW0 + evRowCount * 24 - 6 : evTop - GAP;
+  const evEnd = lanes.events ? evTop + evSec : evTop - GAP;
   const spanTop = evEnd + GAP;
   const spanY = spanTop + HEAD + 8;
-  const spanH = (Math.max(...spanRows) + 1) * ROW;
-  const spanEnd = lanes.span ? spanY + spanH + 4 : spanTop - GAP;
+  const spanEnd = lanes.span ? spanY + spanN * rh + 4 : spanTop - GAP;
   const wrTop = spanEnd + GAP;
   const wrY = wrTop + HEAD + 8;
-  const wrH = (Math.max(...wrRows) + 1) * ROW;
-  const wrEnd = wrY + wrH + 4;
-  const totalH = Math.max(h, (lanes.written ? wrEnd : wrTop) + 90);
+  const wrEnd = wrY + wrN * rh + 4;
+  const totalH = Math.max(h, (lanes.written ? wrEnd : wrTop - GAP) + 10);
   const W = Math.max(400, w);
+  const barH = Math.min(18, rh - 4);
 
   const section = (key: keyof typeof SECTIONS, y0: number, y1: number, sub: string = SECTIONS[key].sub, short = '') => {
     const s = SECTIONS[key];
@@ -344,7 +415,21 @@ export default function TimelineView() {
   };
 
   const ticks = niceTicks(x.invert(0), x.invert(w), w);
-  const bands = [...ERAS.filter((e) => e.range).map((e) => ({ ...e, range: e.range! })), { id: 'between', name: 'Between the Testaments', range: [-400, -6] as [number, number], color: '#9a8f7a' }];
+  const bands = BANDS;
+  // The period in view (the one nearest the middle), and the ones either side of it.
+  const c = x.invert(W / 2), seen = x.invert(W) - x.invert(0);
+  const whole = seen > 1500;
+  const near = BANDS.reduce((best, e) => {
+    const d = c < e.range[0] ? e.range[0] - c : c > e.range[1] ? c - e.range[1] : 0;
+    return d < best.d ? { e, d } : best;
+  }, { e: BANDS[0], d: Infinity }).e;
+  const prev = [...BANDS].reverse().find((e) => mid(e.range) < c - 3);
+  const next = BANDS.find((e) => mid(e.range) > c + 3);
+  const goEra = (r: [number, number]) => {
+    const [a, b] = eraView(r);
+    zoomTo(a, b, (W - 2 * PAD_L) / W);
+    setMenu(null);
+  };
   const activeBook = hoverBook ?? (focus?.kind === 'book' ? focus.id : null);
 
   const bookBar = (b: Book, row: number, y0: number, range: [number, number], kind: 'span' | 'written') => {
@@ -358,7 +443,7 @@ export default function TimelineView() {
     return (
       <g
         key={`${kind}-${b.id}`}
-        transform={`translate(0, ${y0 + row * ROW})`}
+        transform={`translate(0, ${y0 + row * rh})`}
         style={{ cursor: 'pointer', transition: 'opacity .25s' }}
         opacity={dim ? 0.28 : 1}
         onMouseEnter={() => setHoverBook(b.id)}
@@ -370,17 +455,17 @@ export default function TimelineView() {
           x={x0}
           y={0}
           width={x1 - x0}
-          height={ROW - 4}
-          rx={(ROW - 4) / 2}
+          height={barH}
+          rx={barH / 2}
           fill={GENRE_COLORS[b.genre]}
           fillOpacity={kind === 'span' ? 0.2 : 0.9}
           stroke={on ? 'var(--ink)' : kind === 'span' ? GENRE_COLORS[b.genre] : 'none'}
           strokeWidth={on ? 1.4 : 1.2}
         />
         {fits ? (
-          <text x={x0 + 8} y={ROW - 8} fontSize={10.5} fontWeight={600} fill={kind === 'span' ? 'var(--ink)' : '#fff'}>{label}</text>
+          <text x={x0 + 8} y={barH / 2 + 3.8} fontSize={10.5} fontWeight={600} fill={kind === 'span' ? 'var(--ink)' : '#fff'}>{label}</text>
         ) : on ? (
-          <text x={x1 + 6 + textWidth(label, 11, 600) > w - 6 ? x0 - 6 : x1 + 6} textAnchor={x1 + 6 + textWidth(label, 11, 600) > w - 6 ? 'end' : 'start'} y={ROW - 8} fontSize={11} fontWeight={600} fill="var(--ink)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3 }}>{label}</text>
+          <text x={x1 + 6 + textWidth(label, 11, 600) > w - 6 ? x0 - 6 : x1 + 6} textAnchor={x1 + 6 + textWidth(label, 11, 600) > w - 6 ? 'end' : 'start'} y={barH / 2 + 3.8} fontSize={11} fontWeight={600} fill="var(--ink)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3 }}>{label}</text>
         ) : null}
         <title>{`${b.name} — ${kind === 'span' ? 'describes' : 'written'} ${formatYear(range[0])}${range[0] !== range[1] ? ' – ' + formatYear(range[1]) : ''}`}</title>
       </g>
@@ -394,8 +479,8 @@ export default function TimelineView() {
     const si = spanBooks.findIndex((s) => s.id === activeBook);
     const wi = wrBooks.findIndex((s) => s.id === activeBook);
     if (b.span && si >= 0 && wi >= 0) {
-      const ya = spanY + spanRows[si] * ROW + ROW - 4;
-      const yb = wrY + wrRows[wi] * ROW;
+      const ya = spanY + spanRows[si] * rh + barH;
+      const yb = wrY + wrRows[wi] * rh;
       const a0 = x(b.span[0]), a1 = Math.max(x(b.span[1]), a0 + 4);
       const b0 = x(b[mode][0]), b1 = Math.max(x(b[mode][1]), b0 + 4);
       const my = (ya + yb) / 2;
@@ -441,18 +526,18 @@ export default function TimelineView() {
             {/* Stems first, so every name and dot is drawn over them. */}
             {dated.map((e, i) => {
               const px = x(e.year!), row = evRows[i];
-              if (row < 0 || px < -200 || px > w + 50) return null;
+              if (row < 0) return null;
               const pdim = personEvents && !personEvents.has(e.id);
-              return <line key={e.id} x1={px} x2={px} y1={evBase} y2={evBase + EV_ROW0 + row * 24} stroke={ERA_BY_ID[e.era].color} opacity={pdim ? 0.12 : 0.5} pointerEvents="none" />;
+              return <line key={e.id} x1={px} x2={px} y1={evBase} y2={evBase + EV_ROW0 + row * pitch} stroke={ERA_BY_ID[e.era].color} opacity={pdim ? 0.12 : 0.5} pointerEvents="none" />;
             })}
             {dated.map((e, i) => {
               const px = x(e.year!);
-              if (px < -200 || px > w + 50) return null;
               const row = evRows[i];
+              if (row === -2) return null;
               const on = focus?.kind === 'event' && focus.id === e.id;
               const pdim = personEvents && !personEvents.has(e.id);
               const color = ERA_BY_ID[e.era].color;
-              const y = evBase + EV_ROW0 + Math.max(row, 0) * 24;
+              const y = evBase + EV_ROW0 + Math.max(row, 0) * pitch;
               const tw = textWidth(e.title, EV_FONT, on ? 700 : 500);
               const tx = evLeft[i] ? px - 10 - tw : px + 10;
               return (
@@ -514,28 +599,69 @@ export default function TimelineView() {
 
       <div className={`vhead tl-head ${focus ? 'peeking' : ''}`} ref={headRef}>
         <h1>Timeline</h1>
-        <div className="chip-row" role="group" aria-label="Sections">
-          <button className="chip" aria-pressed={lanes.events} onClick={() => setLanes((l) => ({ ...l, events: !l.events }))}>Events</button>
-          <button className="chip" aria-pressed={lanes.span} onClick={() => setLanes((l) => ({ ...l, span: !l.span }))}>Narrated period</button>
-          <button className="chip" aria-pressed={lanes.written} onClick={() => setLanes((l) => ({ ...l, written: !l.written }))}>Authorship</button>
-          <span className="chip-sep" />
-          <span className="sub">Undated</span>
-          {undated.map((e) => (
-            <button key={e.id} className="chip" onClick={() => peek({ kind: 'event', id: e.id })}>{e.title}</button>
-          ))}
-        </div>
-        <div className="tl-tools">
-          <div className="seg" role="group" aria-label="Dating">
-            <button aria-pressed={mode === 'trad'} onClick={() => setMode('trad')}>Traditional dates</button>
-            <button aria-pressed={mode === 'crit'} onClick={() => setMode('crit')}>Critical dates</button>
+        <div className="tl-bar">
+          {menu && <div className="tl-scrim" onClick={() => setMenu(null)} />}
+          <div className="tl-era">
+            <button className="tl-step" disabled={!prev} onClick={() => prev && goEra(prev.range)} aria-label={prev ? `Earlier: ${prev.name}` : 'Earlier'}>‹</button>
+            <button className="tl-era-name" aria-expanded={menu === 'era'} onClick={() => setMenu((m) => (m === 'era' ? null : 'era'))}>
+              <i style={{ background: whole ? 'var(--ink-3)' : near.color }} />
+              <span>{whole ? 'Whole timeline' : SHORT[near.id] ?? near.name}</span>
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            </button>
+            <button className="tl-step" disabled={!next} onClick={() => next && goEra(next.range)} aria-label={next ? `Later: ${next.name}` : 'Later'}>›</button>
           </div>
+          <button className="tl-show" aria-expanded={menu === 'show'} onClick={() => setMenu((m) => (m === 'show' ? null : 'show'))}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M4.5 8h7M7 12h2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            Show
+          </button>
           <div className="tl-zoom" role="group" aria-label="Zoom">
             <button onClick={() => zoomBy(1 / 1.8)} aria-label="Zoom out" title="Zoom out">−</button>
             <button onClick={() => zoomBy(1.8)} aria-label="Zoom in" title="Zoom in">+</button>
-            <button className="wide" onClick={() => zoomTo(DOMAIN[0] + 60, DOMAIN[1] - 20)} title="Show the whole timeline">Reset</button>
           </div>
+
+          {menu === 'era' && (
+            <div className="tl-menu tl-menu-era" role="menu">
+              {BANDS.map((e) => (
+                <button key={e.id} role="menuitem" className={!whole && e.id === near.id ? 'on' : ''} onClick={() => goEra(e.range)}>
+                  <i style={{ background: e.color }} />
+                  <span>{e.name}</span>
+                  <small>{formatYear(e.range[0])} – {formatYear(e.range[1])}</small>
+                </button>
+              ))}
+              <button role="menuitem" className={whole ? 'on' : ''} onClick={() => { zoomTo(DOMAIN[0] + 60, DOMAIN[1] - 20, (W - 2 * PAD_L) / W); setMenu(null); }}>
+                <i style={{ background: 'var(--ink-3)' }} />
+                <span>Whole timeline</span>
+              </button>
+            </div>
+          )}
+          {menu === 'show' && (
+            <div className="tl-menu tl-menu-show">
+              {(Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]).map((k) => (
+                <label key={k} className="tl-opt">
+                  <input type="checkbox" checked={lanes[k]} onChange={() => setLanes((l: typeof lanes) => ({ ...l, [k]: !l[k] }))} />
+                  <i style={{ background: SECTIONS[k].color }} />
+                  <span>
+                    <b>{SECTIONS[k].title}</b>
+                    <small>{SECTIONS[k].sub}</small>
+                  </span>
+                </label>
+              ))}
+              <div className={`tl-menu-row ${lanes.written ? '' : 'off'}`}>
+                <span>Writing dates</span>
+                <div className="seg" role="group" aria-label="Dating">
+                  <button aria-pressed={mode === 'trad'} onClick={() => setMode('trad')}>Traditional</button>
+                  <button aria-pressed={mode === 'crit'} onClick={() => setMode('crit')}>Critical</button>
+                </div>
+              </div>
+              <div className="tl-menu-sec">Primeval history · undated</div>
+              <div className="tl-undated">
+                {undated.map((e) => (
+                  <button key={e.id} className="chip" onClick={() => { setMenu(null); peek({ kind: 'event', id: e.id }); }}>{e.title}</button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        <span className="sub tl-hint">Scroll to move through time · drag to pan</span>
       </div>
       <Peek view="timeline" />
     </div>
