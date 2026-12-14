@@ -126,7 +126,8 @@ export default function TimelineView() {
       .extent([[0, 0], [Math.max(400, w), h]])
       // Dragging pans; the wheel moves through time (below). A trackpad pinch arrives as a wheel
       // event with ctrlKey set, and still zooms.
-      .filter((e) => e.type !== 'dblclick' && (e.type !== 'wheel' || e.ctrlKey))
+      // Touch is handled below, so a finger can also scroll the sections up and down.
+      .filter((e) => e.type !== 'dblclick' && !e.type.startsWith('touch') && (e.type !== 'wheel' || e.ctrlKey))
       .on('zoom', (e) => setT(e.transform));
     zoomRef.current = z;
     select(svg).call(z);
@@ -145,7 +146,97 @@ export default function TimelineView() {
       z.translateBy(select(svg), -d / zoomTransform(svg).k, 0);
     };
     svg.addEventListener('wheel', onWheel, { passive: false });
+
+    // Touch: one finger moves through time (sideways) and scrolls the sections (up and down), with a
+    // glide after a flick; two fingers pinch to zoom about the point between them.
+    const fingers = new Map<number, { x: number; y: number }>();
+    let pinch: { d: number; k: number; year: number } | null = null;
+    let last = { x: 0, y: 0, t: 0 }, vel = { x: 0, y: 0 }, moved = false, glide = 0;
+    const move = (dx: number, dy: number) => {
+      if (dx) z.translateBy(select(svg), dx / zoomTransform(svg).k, 0);
+      if (dy && wrap.current) wrap.current.scrollTop -= dy;
+    };
+    const two = () => {
+      const [a, b] = [...fingers.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2 };
+    };
+    const left = () => svg.getBoundingClientRect().left;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      cancelAnimationFrame(glide);
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 1) {
+        moved = false;
+        last = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+        vel = { x: 0, y: 0 };
+      } else if (fingers.size === 2) {
+        const { d, mx } = two();
+        const cur = zoomTransform(svg);
+        pinch = { d, k: cur.k, year: (mx - left() - cur.x) / cur.k };
+        moved = true;
+      }
+    };
+    const drag = (e: PointerEvent) => {
+      const f = fingers.get(e.pointerId);
+      if (!f) return;
+      f.x = e.clientX;
+      f.y = e.clientY;
+      if (fingers.size >= 2 && pinch) {
+        const { d, mx } = two();
+        const k = Math.min(MAX_K, Math.max(1, (pinch.k * d) / pinch.d));
+        select(svg).call(z.transform, zoomIdentity.translate(mx - left() - pinch.year * k, 0).scale(k));
+        return;
+      }
+      if (fingers.size !== 1) return;
+      const dx = e.clientX - last.x, dy = e.clientY - last.y, dt = Math.max(1, e.timeStamp - last.t);
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      moved = true;
+      // Mostly sideways or mostly up and down: follow the main direction only, so a scroll doesn't drift in time.
+      const sideways = Math.abs(dx) > Math.abs(dy);
+      move(sideways ? dx : dx * 0.2, sideways ? dy * 0.2 : dy);
+      vel = { x: (dx / dt) * 16, y: (dy / dt) * 16 };
+      last = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    };
+    const up = (e: PointerEvent) => {
+      if (!fingers.delete(e.pointerId)) return;
+      if (fingers.size === 1) {
+        // From a pinch back to one finger: carry on dragging from where it is.
+        const [f] = [...fingers.values()];
+        last = { x: f.x, y: f.y, t: e.timeStamp };
+        vel = { x: 0, y: 0 };
+        pinch = null;
+        return;
+      }
+      pinch = null;
+      if (fingers.size || e.timeStamp - last.t > 80) return;
+      let v = { ...vel };
+      const step = () => {
+        v = { x: v.x * 0.94, y: v.y * 0.94 };
+        if (Math.abs(v.x) < 0.3 && Math.abs(v.y) < 0.3) return;
+        move(Math.abs(v.x) > Math.abs(v.y) ? v.x : 0, Math.abs(v.y) >= Math.abs(v.x) ? v.y : 0);
+        glide = requestAnimationFrame(step);
+      };
+      glide = requestAnimationFrame(step);
+    };
+    // A drag is not a tap: it doesn't open the event or book under the finger.
+    const click = (e: MouseEvent) => {
+      if (moved) {
+        e.stopPropagation();
+        moved = false;
+      }
+    };
+    svg.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', drag);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    svg.addEventListener('click', click, true);
     return () => {
+      cancelAnimationFrame(glide);
+      svg.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', drag);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      svg.removeEventListener('click', click, true);
       svg.removeEventListener('wheel', onWheel);
       select(svg).on('.zoom', null);
     };
