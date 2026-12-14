@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import { PERSON_BY_ID, RELATIONS, REL_COLORS, REL_TYPES, type RelCategory } from '../data/people';
 import { ERAS, ERA_BY_ID } from '../data/eras';
 import { LAYOUT, loadAllPeople, usePeopleIndex } from '../data/peopleAll';
+import { LabelPlacer, SANS, SERIF, textWidth } from '../lib/labels';
 
 const ERA_X = (i: number) => (i - 4.5) * 1400;
 
@@ -13,7 +14,8 @@ const ERA_X = (i: number) => (i - 4.5) * 1400;
  * scripts/bake-people.mjs: periods run left to right and families cluster. Drawn on a canvas rather
  * than as SVG so it stays smooth on a phone. Tap a person for their card; hover to light up their links.
  */
-export function EveryoneGraph({ cats, onHover }: { cats: Record<RelCategory, boolean>; onHover: (id: string | null) => void }) {
+/** `top` is how far down the page's header reaches: names are kept below it. */
+export function EveryoneGraph({ cats, onHover, top = 0 }: { cats: Record<RelCategory, boolean>; onHover: (id: string | null) => void; top?: number }) {
   const version = usePeopleIndex();
   const canvas = useRef<HTMLCanvasElement>(null);
   const zoomRef = useRef<ZoomBehavior<HTMLCanvasElement, unknown>>();
@@ -37,7 +39,9 @@ export function EveryoneGraph({ cats, onHover }: { cats: Record<RelCategory, boo
       deg.set(l.a, (deg.get(l.a) ?? 0) + 1);
       deg.set(l.b, (deg.get(l.b) ?? 0) + 1);
     }
-    return { ids, pos, links, deg };
+    let minY = Infinity;
+    for (const p of pos.values()) minY = Math.min(minY, p[1]);
+    return { ids, pos, links, deg, minY: Number.isFinite(minY) ? minY : 0 };
   }, [version]);
 
   const radius = (id: string) => {
@@ -52,7 +56,11 @@ export function EveryoneGraph({ cats, onHover }: { cats: Record<RelCategory, boo
     const z = d3zoom<HTMLCanvasElement, unknown>().scaleExtent([0.04, 6]).on('zoom', (e) => setT(e.transform));
     zoomRef.current = z;
     const { width, height } = c.getBoundingClientRect();
-    select(c).call(z).call(z.transform, zoomIdentity.translate(width / 2, height / 2 + 20).scale(Math.min(0.09, width / 15000)));
+    // A phone starts at the beginning, near enough to read the best-known names.
+    const start = width <= 760
+      ? zoomIdentity.translate(20 + (-ERA_X(0) + 700) * 0.2, (top + height) / 2).scale(0.2)
+      : zoomIdentity.translate(width / 2, (top + height) / 2 + 20).scale(Math.min(0.09, width / 15000));
+    select(c).call(z).call(z.transform, start);
     return () => { select(c).on('.zoom', null); };
   }, []);
 
@@ -63,7 +71,9 @@ export function EveryoneGraph({ cats, onHover }: { cats: Record<RelCategory, boo
     if (!c || !p || !zoomRef.current) return;
     const { width, height } = c.getBoundingClientRect();
     const k = Math.max(t.k, 1.4);
-    const goal = zoomIdentity.translate(width / 2 - p[0] * k - (width > 760 ? 180 : 0), height / 2 - p[1] * k).scale(k);
+    // On a phone the person's card covers the lower part: keep them in the room above it.
+    const cy = width > 760 ? (top + height) / 2 : Math.max(top + 50, (top + height * 0.38) / 2);
+    const goal = zoomIdentity.translate(width / 2 - p[0] * k - (width > 760 ? 180 : 0), cy - p[1] * k).scale(k);
     const start = t;
     const t0 = performance.now();
     let raf = 0;
@@ -108,19 +118,6 @@ export function EveryoneGraph({ cats, onHover }: { cats: Record<RelCategory, boo
     const view = { x0: -t.x / t.k - 40, y0: -t.y / t.k - 40, x1: (width - t.x) / t.k + 40, y1: (height - t.y) / t.k + 40 };
     const inView = (p: [number, number]) => p[0] > view.x0 && p[0] < view.x1 && p[1] > view.y0 && p[1] < view.y1;
 
-    // Period captions.
-    const ys = [...data.pos.values()].map((p) => p[1]);
-    const top = ys.length ? Math.min(...ys) - 160 : -1200;
-    g.textAlign = 'center';
-    ERAS.forEach((e, i) => {
-      g.font = `${Math.max(28, 15 / t.k)}px Georgia, serif`;
-      g.fillStyle = e.color;
-      g.globalAlpha = 0.8;
-      // Alternate rows, so neighbouring captions never overlap when zoomed out.
-      g.fillText(e.name, ERA_X(i), top - (i % 2) * Math.max(34, 19 / t.k));
-    });
-    g.globalAlpha = 1;
-
     // Links.
     g.lineWidth = 1 / t.k;
     for (const l of data.links) {
@@ -159,28 +156,65 @@ export function EveryoneGraph({ cats, onHover }: { cats: Record<RelCategory, boo
       }
     }
 
-    // Names: the well-known always once a little zoomed in, everyone else when close.
+    g.restore();
+
+    // Names, at screen size: the well-known once a little zoomed in, everyone else when close; each
+    // only where it overlaps no other name and no dot. The chosen person and their links come first.
+    const place = new LabelPlacer({ x0: 2, y0: 0, x1: width - 2, y1: height });
+    place.add({ x0: -1e4, y0: -1e4, x1: 1e4, y1: top });
+    const X = (x: number) => t.x + x * t.k, Y = (y: number) => t.y + y * t.k;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.textAlign = 'center';
     g.lineJoin = 'round';
-    for (const id of data.ids) {
+
+    // Period names, above everyone and staying in view under the header; one is left out where it
+    // would run into its neighbour.
+    const capSize = 15 * Math.min(1.5, Math.max(1, t.k));
+    const capTop = Math.max(top + 4, Y(data.minY - 60) - capSize * 1.3);
+    g.font = `500 ${capSize}px ${SERIF}`;
+    ERAS.forEach((e, i) => {
+      const w = textWidth(e.name, capSize, 500, SERIF) + 10;
+      const cx = X(ERA_X(i));
+      if (cx < -w || cx > width + w || !place.placeAt(cx, capTop, w, capSize * 1.2)) return;
+      g.globalAlpha = 0.9;
+      g.strokeStyle = bg;
+      g.lineWidth = 4;
+      g.strokeText(e.name, cx, capTop + capSize * 0.95);
+      g.fillStyle = e.color;
+      g.fillText(e.name, cx, capTop + capSize * 0.95);
+    });
+    g.globalAlpha = 1;
+
+    const shown = data.ids.filter((id) => inView(data.pos.get(id)!));
+    for (const id of shown) {
       const p = data.pos.get(id)!;
-      if (!inView(p)) continue;
+      if (!(neighbors && !neighbors.has(id))) place.addDot(X(p[0]), Y(p[1]), radius(id) * t.k + 1);
+    }
+    const grow = Math.min(1.5, Math.max(1, t.k));
+    const rank = (id: string) => (id === selected ? 0 : id === active ? 1 : neighbors?.has(id) ? 2 : PERSON_BY_ID[id].minor ? 4 : 3);
+    const order = shown
+      .filter((id) => {
+        const person = PERSON_BY_ID[id];
+        if (neighbors) return neighbors.has(id);
+        return id === selected || !person.minor || t.k > 0.5;
+      })
+      .sort((a, b) => rank(a) - rank(b) || (data.deg.get(b) ?? 0) - (data.deg.get(a) ?? 0));
+    order.forEach((id, i) => {
       const person = PERSON_BY_ID[id];
-      const on = neighbors?.has(id);
-      const show = on || id === selected || (!person.minor && t.k > 0.22) || t.k > 1.1;
-      if (!show || (neighbors && !on)) continue;
-      const size = (on || !person.minor ? 12.5 : 11) / Math.min(1, t.k);
-      g.font = `${on || id === selected ? 700 : 500} ${size}px system-ui, sans-serif`;
+      const p = data.pos.get(id)!;
+      const strong = neighbors?.has(id) || id === selected;
+      const size = (strong || !person.minor ? 12.5 : 11) * grow, weight = strong ? 700 : 500;
+      const at = place.place(X(p[0]), Y(p[1]), radius(id) * t.k, textWidth(person.name, size, weight) + 4, size * 1.25, i === 0 && id === selected);
+      if (!at) return;
+      g.font = `${weight} ${size}px ${SANS}`;
       g.globalAlpha = 1;
       g.strokeStyle = bg;
-      g.lineWidth = 4 / Math.min(1, t.k);
-      const y = p[1] + radius(id) + size;
-      g.strokeText(person.name, p[0], y);
+      g.lineWidth = 4;
+      g.strokeText(person.name, at.x, at.y);
       g.fillStyle = ink;
-      g.fillText(person.name, p[0], y);
-    }
-    g.restore();
-  }, [t, data, neighbors, selected, cats]);
+      g.fillText(person.name, at.x, at.y);
+    });
+  }, [t, data, neighbors, selected, cats, top]);
 
   /** The person under a point on the canvas, if any. */
   const hit = (clientX: number, clientY: number) => {

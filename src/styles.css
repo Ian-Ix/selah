@@ -635,6 +635,38 @@ select.select {
 .graph { position: absolute; inset: 0; }
 .graph svg { width: 100%; height: 100%; display: block; touch-action: none; }
 .graph text { font-family: var(--sans); pointer-events: none; }
+/* Names and captions, at screen size over the graph, with a halo so lines behind stay out of the way. */
+.graph text.glabel { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.graph text.glabel.serif { font-family: var(--serif); }
+
+/* The People header has its own ground, so the graph never shows through its controls. */
+.people-head { background: linear-gradient(var(--bg) calc(100% - 16px), transparent); padding-bottom: 22px !important; }
+.people-find { position: relative; }
+.people-find .search { width: 230px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 760px) {
+  /* Upright phone: the title between the corner buttons, then search, layout and filters on rows of their own. */
+  .vhead.people-head { gap: 8px; padding: calc(12px + var(--safe-t)) 12px 18px !important; }
+  .people-head h1 { flex: 1 0 100%; margin: 0; padding: 0 84px; text-align: center; font-size: 28px; line-height: 36px; }
+  .people-find { flex: 1 1 100%; }
+  .people-find .search { width: 100%; height: 38px; }
+  .people-head .seg { flex: 1 1 100%; }
+  .people-head .seg button { flex: 1; padding: 6px 4px; white-space: nowrap; }
+  /* Filters scroll sideways in one row rather than stacking down over the graph. */
+  .chip-row { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; margin: 0 -12px; padding: 0 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip-row .chip { flex: none; }
+  .people-head .sub { display: none; }
+  /* While a person's sheet is open, the header shrinks to its title to leave room to see them. */
+  .people-head.peeking > :not(h1) { display: none; }
+  /* On a phone the person's sheet lists the same relationships, and the card would cover it. */
+  .rel-card { display: none; }
+}
+/* A phone on its side: search and layout share a row, leaving the graph more height. */
+@media (max-width: 760px) and (orientation: landscape) {
+  .people-find { flex: 1 1 200px; }
+  .people-head .seg { flex: 1 1 300px; }
+}
 
 /* A two-way switch (People: through time / around Jesus). */
 .seg { display: inline-flex; padding: 3px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); }

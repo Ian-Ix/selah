@@ -10,6 +10,7 @@ import { Peek } from '../components/Peek';
 import { IconSearch } from '../components/Icons';
 import { EveryoneGraph } from './EveryoneGraph';
 import { usePeopleIndex } from '../data/peopleAll';
+import { LabelPlacer, SERIF, textWidth } from '../lib/labels';
 
 interface N extends SimulationNodeDatum { id: string; deg: number; r: number; era: string }
 interface L extends SimulationLinkDatum<N> { i: number; cat: RelCategory; label: string }
@@ -163,6 +164,17 @@ export default function PeopleView() {
   const modeRef = useRef<Mode>('web');
   const webPos = useRef<Map<string, XY> | null>(null);
   const anim = useRef(0);
+  const headRef = useRef<HTMLDivElement>(null);
+  /** The graph's size, and how far down the header reaches (the graph is laid out below it). */
+  const [box, setBox] = useState({ w: 0, h: 0, head: 0 });
+  const headH = () => headRef.current?.offsetHeight ?? 0;
+  /** The graph's last real size: while Everyone is shown the graph is hidden and measures nothing. */
+  const lastSize = useRef({ width: 0, height: 0 });
+  const graphSize = () => {
+    const r = svgRef.current!.getBoundingClientRect();
+    if (r.width && r.height) lastSize.current = { width: r.width, height: r.height };
+    return lastSize.current.width ? lastSize.current : { width: window.innerWidth, height: window.innerHeight };
+  };
   const [q, setQ] = useState('');
   // Everyone the Bible names, on its own canvas (EveryoneGraph), instead of the hand-written web.
   const [everyone, setEveryone] = useState(false);
@@ -188,11 +200,20 @@ export default function PeopleView() {
   };
 
   const homeView = (m: Mode) => {
-    const svg = svgRef.current!;
-    const { width, height } = svg.getBoundingClientRect();
-    if (m === 'web') return zoomIdentity.translate(width / 2, height / 2 + 30).scale(Math.min(0.62, width / 2000));
-    const k = Math.min(1, (Math.min(width, height - 120) / 2) / radial.outer);
-    return zoomIdentity.translate(width / 2 - (focus ? 180 : 0), height / 2 + 40).scale(k);
+    const { width, height } = graphSize();
+    // The room left under the header.
+    const top = headH(), room = height - top;
+    if (m === 'web') {
+      // A phone starts at the beginning, close enough to read names, and reads on to the right.
+      if (width <= 760) {
+        const k = 0.6;
+        return zoomIdentity.translate(70 + 855 * k, top + room / 2 + 40 * k).scale(k);
+      }
+      const k = Math.min(0.62, width / 2000);
+      return zoomIdentity.translate(width / 2, top + room / 2 + 60 * k).scale(k);
+    }
+    const k = Math.min(1, (Math.min(width, room - 40) / 2) / radial.outer);
+    return zoomIdentity.translate(width / 2 - (focus && width > 760 ? 180 : 0), top + room / 2).scale(k);
   };
 
   useEffect(() => {
@@ -204,7 +225,18 @@ export default function PeopleView() {
       .on('zoom', (e) => setT(e.transform));
     zoomRef.current = z;
     select(svg).call(z).call(z.transform, homeView('web'));
-    return () => { select(svg).on('.zoom', null); };
+    const measure = () => {
+      const r = graphSize();
+      setBox({ w: r.width, h: r.height, head: headH() });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(svg);
+    if (headRef.current) ro.observe(headRef.current);
+    return () => {
+      ro.disconnect();
+      select(svg).on('.zoom', null);
+    };
   }, []);
 
   /** Switches layout, moving every person smoothly from one place to the other. */
@@ -235,11 +267,12 @@ export default function PeopleView() {
 
   const centerOn = (id: string) => {
     const n = byId[id];
-    const svg = svgRef.current;
-    if (!n || !svg || !zoomRef.current) return;
-    const { width, height } = svg.getBoundingClientRect();
+    if (!n || !svgRef.current || !zoomRef.current) return;
+    const { width, height } = graphSize();
     const k = Math.max(t.k, 1.1);
-    glide(zoomIdentity.translate(width / 2 - (n.x ?? 0) * k - (focus ? 180 : 0), height / 2 - (n.y ?? 0) * k).scale(k));
+    // On a phone the person's card covers the lower part: keep them in the room above it.
+    const cy = width > 760 ? (headH() + height) / 2 : Math.max(headH() + 50, (headH() + height * 0.38) / 2);
+    glide(zoomIdentity.translate(width / 2 - (n.x ?? 0) * k - (focus && width > 760 ? 180 : 0), cy - (n.y ?? 0) * k).scale(k));
   };
 
   useEffect(() => {
@@ -329,10 +362,81 @@ export default function PeopleView() {
     return curved ? `M${sx},${sy} Q${cx},${cy} ${ex},${ey}` : `M${sx},${sy} L${ex},${ey}`;
   };
 
+  // Names and captions, drawn at screen size on top of the graph and placed so that none overlaps
+  // another or a dot: the most important first, the rest only where there is room.
+  const labels = (() => {
+    if (everyone || !box.w) return null;
+    const place = new LabelPlacer({ x0: 2, y0: 0, x1: box.w - 2, y1: box.h });
+    const out: JSX.Element[] = [];
+    const X = (x: number) => t.x + x * t.k, Y = (y: number) => t.y + y * t.k;
+    const grow = Math.min(1.5, Math.max(1, t.k));
+    const seen = (x: number, y: number) => x > -80 && x < box.w + 80 && y > box.head - 40 && y < box.h + 40;
+    const dotR = (n: N) => (mode === 'radial' && n.id === CENTER ? n.r + 6 : n.r) * t.k;
+    // Nothing goes under the header.
+    place.add({ x0: -1e4, y0: -1e4, x1: 1e4, y1: box.head });
+
+    const done = new Set<string>();
+    const name = (n: N, force: boolean) => {
+      if (done.has(n.id)) return;
+      done.add(n.id);
+      const x = X(n.x ?? 0), y = Y(n.y ?? 0);
+      if (!force && !seen(x, y)) return;
+      const big = mode === 'radial' && n.id === CENTER;
+      const strong = big || n.id === selected || !!neighbors?.has(n.id);
+      const size = (big ? 16 : strong ? 13 : 12) * grow, weight = strong ? 700 : 500;
+      const text = shortName(PERSON_BY_ID[n.id].name);
+      const at = place.place(x, y, dotR(n), textWidth(text, size, weight) + 4, size * 1.25, force);
+      if (at) out.push(<text key={n.id} x={at.x} y={at.y} textAnchor="middle" fontSize={size} fontWeight={weight} fill="var(--ink)" className="glabel">{text}</text>);
+    };
+    const caption = (key: string, text: string, cx: number, top: number, size: number, color: string, serif = false) => {
+      const w = textWidth(text, size, 500, serif ? SERIF : undefined) + 6;
+      // Around Jesus the periods' names are kept on screen.
+      if (mode === 'radial') {
+        cx = Math.min(Math.max(cx, w / 2 + 6), box.w - w / 2 - 6);
+        top = Math.min(Math.max(top, box.head + 4), box.h - size * 1.2 - 6);
+      }
+      if (place.placeAt(cx, top, w, size * 1.2)) {
+        out.push(<text key={key} x={cx} y={top + size * 0.95} textAnchor="middle" fontSize={size} fill={color} className={`glabel ${serif ? 'serif' : ''}`}>{text}</text>);
+      }
+    };
+
+    if (mode === 'web') {
+      // Period names stay in view under the header as the graph scrolls up.
+      ERAS.forEach((e, i) => {
+        const size = 15 * grow;
+        caption(e.id, e.name, X((i - 4.5) * 190), Math.max(box.head + 4, Y(-330) - size), size, e.color, true);
+      });
+    } else {
+      radial.rings.forEach((r, i) => caption(`ring${i}`, i === 0 ? 'linked to Jesus directly' : `${i + 1} steps from Jesus`, X(0), Y(-r) - 18, 11.5, 'var(--ink-3)'));
+      for (const s of radial.sectors) {
+        const era = ERA_BY_ID[s.era as keyof typeof ERA_BY_ID];
+        const m = (s.a0 + s.a1) / 2, size = 15 * grow;
+        const w = textWidth(era.name, size, 500, SERIF);
+        const px = X(Math.cos(m) * radial.outer) + Math.cos(m) * 14, py = Y(Math.sin(m) * radial.outer) + Math.sin(m) * 14;
+        // Centred on the far side of the circle's edge, so the name reads outward from its period.
+        const cx = px + Math.cos(m) * (w / 2), cy = py + Math.sin(m) * (size * 0.7);
+        caption(s.era, era.name, cx, cy - size * 0.6, size, era.color, true);
+      }
+    }
+
+    // Every dot is kept clear of names (period names, placed first, may lie over a dot passing under them).
+    for (const n of nodes) if (seen(X(n.x ?? 0), Y(n.y ?? 0))) place.addDot(X(n.x ?? 0), Y(n.y ?? 0), dotR(n) + 1);
+
+    // Whoever is chosen or under the finger, and the people linked to them, come first.
+    const first: N[] = [];
+    for (const id of [selected, hover]) if (id && byId[id]) first.push(byId[id]);
+    if (neighbors) first.push(...nodes.filter((n) => neighbors.has(n.id) && n.id !== selected && n.id !== hover).sort((a, b) => b.deg - a.deg));
+    if (mode === 'radial' && !first.includes(byId[CENTER])) first.push(byId[CENTER]);
+    first.forEach((n, i) => name(n, i === 0 && n.id === selected));
+
+    if (!neighbors) [...nodes].sort((a, b) => b.deg - a.deg).forEach((n) => name(n, false));
+    return <g pointerEvents="none">{out}</g>;
+  })();
+
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <div className="graph">
-        {everyone && <EveryoneGraph cats={cats} onHover={setHover} />}
+        {everyone && <EveryoneGraph cats={cats} onHover={setHover} top={box.head} />}
         <svg ref={svgRef} onClick={(e) => e.target === svgRef.current && peek(null)} style={everyone ? { display: 'none' } : undefined}>
           <defs>
             {CATS.map((c) => (
@@ -342,39 +446,24 @@ export default function PeopleView() {
             ))}
           </defs>
           <g transform={t.toString()}>
-            {mode === 'web'
-              ? ERAS.map((e, i) => (
-                  <text key={e.id} x={(i - 4.5) * 190} y={-330} textAnchor="middle" fontSize={22} fill={e.color} opacity={0.75} style={{ fontFamily: 'var(--serif)' }}>
-                    {e.name}
-                  </text>
-                ))
-              : (
+            {mode === 'radial' && (
                 <g pointerEvents="none">
-                  {radial.rings.map((r, i) => (
-                    <g key={r}>
-                      <circle r={r} fill="none" stroke="var(--line)" strokeDasharray="3 6" />
-                      <text y={-r - 8} textAnchor="middle" fontSize={12} fill="var(--ink-3)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 4 }}>
-                        {i === 0 ? 'linked to Jesus directly' : `${i + 1} steps from Jesus`}
-                      </text>
-                    </g>
+                  {radial.rings.map((r) => (
+                    <circle key={r} r={r} fill="none" stroke="var(--line)" strokeDasharray="3 6" />
                   ))}
                   {radial.sectors.map((s) => {
                     const era = ERA_BY_ID[s.era as keyof typeof ERA_BY_ID];
-                    const m = (s.a0 + s.a1) / 2;
                     const R = radial.outer;
                     const inner = radial.rings[0] * 0.55;
                     return (
                       <g key={s.era}>
                         <line x1={Math.cos(s.a0) * inner} y1={Math.sin(s.a0) * inner} x2={Math.cos(s.a0) * R} y2={Math.sin(s.a0) * R} stroke={era.color} strokeOpacity={0.25} />
                         <path d={`M${Math.cos(s.a0) * R},${Math.sin(s.a0) * R} A${R},${R} 0 ${s.a1 - s.a0 > Math.PI ? 1 : 0} 1 ${Math.cos(s.a1) * R},${Math.sin(s.a1) * R}`} fill="none" stroke={era.color} strokeWidth={4} strokeOpacity={0.55} strokeLinecap="round" />
-                        <text x={Math.cos(m) * (R + 30)} y={Math.sin(m) * (R + 30) + 7} textAnchor={Math.abs(Math.cos(m)) < 0.3 ? 'middle' : Math.cos(m) > 0 ? 'start' : 'end'} fontSize={22} fill={era.color} style={{ fontFamily: 'var(--serif)' }}>
-                          {era.name}
-                        </text>
                       </g>
                     );
                   })}
                 </g>
-              )}
+            )}
             {links.map((l) => {
               if (!cats[l.cat]) return null;
               const s = l.source as N, d = l.target as N;
@@ -401,7 +490,6 @@ export default function PeopleView() {
               const color = ERA_BY_ID[p.era].color;
               const on = neighbors?.has(n.id);
               const dim = neighbors && !on;
-              const showLabel = on || n.id === CENTER || (mode === 'radial' ? n.deg >= 3 || t.k > 0.75 : n.deg >= 4 || t.k > 0.95);
               const isSel = selected === n.id;
               const big = mode === 'radial' && n.id === CENTER;
               const r = big ? n.r + 6 : n.r;
@@ -419,24 +507,20 @@ export default function PeopleView() {
                   {isSel && <circle r={r + 8} fill="none" stroke={color} strokeWidth={2} opacity={0.6}><animate attributeName="r" values={`${r + 5};${r + 11};${r + 5}`} dur="2s" repeatCount="indefinite" /></circle>}
                   <circle r={r} fill={color} stroke="var(--bg)" strokeWidth={2} />
                   {n.id === CENTER && <circle r={r + 3} fill="none" stroke="var(--gold)" strokeWidth={1.5} />}
-                  {showLabel && (
-                    <text y={r + 13} textAnchor="middle" fontSize={big ? 16 : on || isSel ? 13 : 11.5} fontWeight={on || isSel || big ? 700 : 500} fill="var(--ink)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 4 }}>
-                      {shortName(p.name)}
-                    </text>
-                  )}
                 </g>
               );
             })}
           </g>
+          {labels}
         </svg>
       </div>
 
       {active && <RelationCard id={active} cats={cats} />}
 
-      <div className="vhead">
+      <div className={`vhead people-head ${selected ? 'peeking' : ''}`} ref={headRef}>
         <h1>People</h1>
-        <div style={{ position: 'relative' }}>
-          <label className="search" style={{ width: 230 }}>
+        <div className="people-find">
+          <label className="search">
             <IconSearch />
             <input placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && matches[0]) choose(matches[0].id); }} />
           </label>
@@ -456,12 +540,14 @@ export default function PeopleView() {
           <button aria-pressed={!everyone && mode === 'radial'} onClick={() => { setEveryone(false); setMode('radial'); }}>Around Jesus</button>
           <button aria-pressed={everyone} onClick={() => setEveryone(true)}>Everyone</button>
         </div>
-        {CATS.map((c) => (
-          <button key={c} className="chip" aria-pressed={cats[c]} onClick={() => setCats((s) => ({ ...s, [c]: !s[c] }))}>
-            <span className="dot" style={{ background: REL_COLORS[c] }} />
-            {REL_CATEGORY_NAMES[c]}
-          </button>
-        ))}
+        <div className="chip-row" role="group" aria-label="Kinds of relationship">
+          {CATS.map((c) => (
+            <button key={c} className="chip" aria-pressed={cats[c]} onClick={() => setCats((s) => ({ ...s, [c]: !s[c] }))}>
+              <span className="dot" style={{ background: REL_COLORS[c] }} />
+              {REL_CATEGORY_NAMES[c]}
+            </button>
+          ))}
+        </div>
         <span className="sub">
           {everyone
             ? `${PEOPLE.length.toLocaleString()} people · ${RELATIONS.length.toLocaleString()} relationships · zoom in to see names`
