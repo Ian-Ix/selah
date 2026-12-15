@@ -259,7 +259,7 @@ export function Peek({ view }: { view: string }) {
       {focus && (
         <motion.aside
           key={`${focus.kind}-${focus.id}`}
-          className="peek glass"
+          className={`peek glass peek-in-${view}`}
           initial={{ opacity: 0, x: 40, scale: 0.98 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={{ opacity: 0, x: 30, scale: 0.98 }}

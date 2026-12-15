@@ -490,6 +490,14 @@ select.select {
 @media (max-width: 760px) {
   .peek { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: 62%; }
 }
+/* On the timeline the sheet is shorter, so what was tapped stays in sight above it; on a phone on its
+   side it runs down the right instead. */
+@media (max-width: 760px) {
+  .peek.peek-in-timeline { height: 50%; }
+}
+@media (max-width: 760px) and (orientation: landscape) {
+  .peek.peek-in-timeline { top: 60px; bottom: 8px; left: auto; right: 8px; width: min(360px, 52%); height: auto; }
+}
 
 /* Book picker */
 .picker-wrap { position: fixed; inset: 0; z-index: 50; display: grid; place-items: start center; padding: 6vh 16px 16px; background: rgba(15, 14, 10, 0.28); backdrop-filter: blur(6px); }

@@ -14,6 +14,10 @@ const DOMAIN: [number, number] = [-2250, 130];
 const ROW = 17;
 const PAD_L = 16;
 const MAX_K = 120;
+/** Room kept beyond the first and last thing on the timeline, in pixels. */
+const EDGE = 24;
+/** How long names take to slide to new rows as the zoom changes. */
+const SLIDE = 'transform .35s cubic-bezier(.2,.7,.2,1)';
 /** Height of a section's title strip, and the space between sections. */
 const HEAD = 28;
 const GAP = 20;
@@ -157,13 +161,33 @@ export default function TimelineView() {
   const saveT = useRef(0);
   const x = useMemo(() => t.rescaleX(base), [t, base]);
 
+  // How far the timeline goes: from the first to the last period, event or book among the sections
+  // shown, and no further.
+  const [lo, hi] = useMemo(() => {
+    const ys: number[] = BANDS.flatMap((e) => e.range);
+    if (lanes.events || (!lanes.span && !lanes.written)) EVENTS.forEach((e) => e.year !== null && ys.push(e.year));
+    if (lanes.span) BOOKS.forEach((b) => b.span && ys.push(...b.span));
+    if (lanes.written) BOOKS.forEach((b) => ys.push(...b[mode]));
+    return [Math.min(...ys), Math.max(...ys)];
+  }, [lanes.events, lanes.span, lanes.written, mode]);
+  const kMin = (W: number) => Math.min(MAX_K, (W - 2 * EDGE) / (baseFor(W)(hi) - baseFor(W)(lo)));
+  /** Keeps a view within the timeline's ends (and the zoom within its limits). */
+  const clampT = (tr: ZoomTransform) => {
+    const W = Math.max(400, w), b = baseFor(W);
+    const k = Math.min(MAX_K, Math.max(kMin(W), tr.k));
+    const tx = Math.min(EDGE - b(lo) * k, Math.max(W - EDGE - b(hi) * k, tr.x));
+    return zoomIdentity.translate(tx, 0).scale(k);
+  };
+  const clampRef = useRef(clampT);
+  clampRef.current = clampT;
+
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
     const z = d3zoom<SVGSVGElement, unknown>()
-      .scaleExtent([1, MAX_K])
-      .translateExtent([[0, 0], [Math.max(400, w), h]])
+      .scaleExtent([kMin(Math.max(400, w)), MAX_K])
       .extent([[0, 0], [Math.max(400, w), h]])
+      .constrain((tr) => clampRef.current(tr))
       // Dragging pans; the wheel moves through time (below). A trackpad pinch arrives as a wheel
       // event with ctrlKey set, and still zooms.
       // Touch is handled below, so a finger can also scroll the sections up and down.
@@ -183,7 +207,7 @@ export default function TimelineView() {
       const W = Math.max(400, w), b = baseFor(W);
       const [a, c] = view.current;
       const k = Math.min(MAX_K, Math.max(1, W / (b(c) - b(a))));
-      select(svg).call(z.transform, zoomIdentity.translate(-b(a) * k, 0).scale(k));
+      select(svg).call(z.transform, clampT(zoomIdentity.translate(-b(a) * k, 0).scale(k)));
     }
 
     const onWheel = (e: WheelEvent) => {
@@ -237,8 +261,8 @@ export default function TimelineView() {
       f.y = e.clientY;
       if (fingers.size >= 2 && pinch) {
         const { d, mx } = two();
-        const k = Math.min(MAX_K, Math.max(1, (pinch.k * d) / pinch.d));
-        select(svg).call(z.transform, zoomIdentity.translate(mx - left() - pinch.year * k, 0).scale(k));
+        const k = Math.min(MAX_K, Math.max(kMin(Math.max(400, w)), (pinch.k * d) / pinch.d));
+        select(svg).call(z.transform, clampRef.current(zoomIdentity.translate(mx - left() - pinch.year * k, 0).scale(k)));
         return;
       }
       if (fingers.size !== 1) return;
@@ -294,12 +318,13 @@ export default function TimelineView() {
       svg.removeEventListener('wheel', onWheel);
       select(svg).on('.zoom', null);
     };
-  }, [w, h]);
+  }, [w, h, lo, hi]);
 
   /** Glides the view to a transform. */
-  const animateTo = (goal: ZoomTransform) => {
+  const animateTo = (to: ZoomTransform) => {
     const svg = svgRef.current;
     if (!svg || !zoomRef.current) return;
+    const goal = clampT(to);
     const start = zoomTransform(svg);
     const t0 = performance.now();
     const step = (now: number) => {
@@ -313,11 +338,10 @@ export default function TimelineView() {
   };
 
   // Smoothly zoom to a year range.
-  const zoomTo = (a: number, b: number, room = 1.6) => {
-    const W = Math.max(400, w);
-    const k = Math.min(MAX_K, Math.max(1, (W - 2 * PAD_L) / Math.abs(base(b) - base(a)) / room));
+  const zoomTo = (a: number, b: number, room = 1.6, l = 0, r = Math.max(400, w)) => {
+    const k = Math.min(MAX_K, Math.max(1, (r - l - 2 * PAD_L) / Math.abs(base(b) - base(a)) / room));
     const mid = base((a + b) / 2);
-    animateTo(zoomIdentity.translate(W / 2 - mid * k, 0).scale(k));
+    animateTo(zoomIdentity.translate((l + r) / 2 - mid * k, 0).scale(k));
   };
 
   /** Zooms in (f > 1) or out about the middle of the view, keeping the year there in place. */
@@ -325,34 +349,78 @@ export default function TimelineView() {
     const svg = svgRef.current;
     if (!svg) return;
     const cur = zoomTransform(svg);
-    const k = Math.min(MAX_K, Math.max(1, cur.k * f));
+    const k = Math.min(MAX_K, Math.max(kMin(Math.max(400, w)), cur.k * f));
     const cx = Math.max(400, w) / 2;
     animateTo(zoomIdentity.translate(cx - ((cx - cur.x) * k) / cur.k, 0).scale(k));
   };
 
+  /** The part of the timeline not covered by the header, the ruler or the open sheet. */
+  const clearArea = () => {
+    const box = wrap.current!.getBoundingClientRect();
+    const sheet = document.querySelector('.peek')?.getBoundingClientRect();
+    const area = { left: 0, right: w, top: (headRef.current?.offsetHeight ?? head) + RULER, bottom: h };
+    if (sheet && sheet.width > 0) {
+      // A sheet along the bottom (a phone held upright) or down the side.
+      if (sheet.width > box.width * 0.8) area.bottom = sheet.top - box.top;
+      else area.right = sheet.left - box.left;
+    }
+    return area;
+  };
+
+  // On opening an event or book, the timeline moves so it sits in the part of the screen the sheet leaves
+  // clear: across to it (zooming in), then up or down to its row.
   useEffect(() => {
-    if (!focus) return;
+    if (!focus || !wrap.current) return;
+    const area = clearArea();
+    let key = '';
     if (focus.kind === 'event') {
       const e = EVENT_BY_ID[focus.id];
-      if (e.year !== null) zoomTo(e.year - 60, e.year + 60);
+      if (e.year === null) return;
+      if (!lanes.events) setLanes((l: typeof lanes) => ({ ...l, events: true }));
+      zoomTo(e.year - 60, e.year + 60, 1.6, area.left, area.right);
+      key = `event-${e.id}`;
     } else if (focus.kind === 'book') {
       const b = BOOK_BY_ID[focus.id];
-      const r = b.span ? [Math.min(b.span[0], b[mode][0]), Math.max(b.span[1], b[mode][1])] : b[mode];
-      zoomTo(r[0] - 20, r[1] + 20);
+      const span = lanes.span && b.span;
+      if (!lanes.written && !span) setLanes((l: typeof lanes) => ({ ...l, written: true }));
+      const r: [number, number] = span && lanes.written ? [Math.min(b.span![0], b[mode][0]), Math.max(b.span![1], b[mode][1])] : span ? b.span! : b[mode];
+      zoomTo(r[0] - 20, r[1] + 20, 1.3, area.left, area.right);
+      key = lanes.written || !span ? `written-${b.id}` : `span-${b.id}`;
     } else if (focus.kind === 'person') {
       const era = ERA_BY_ID[PERSON_BY_ID[focus.id].era];
-      if (era.range) zoomTo(era.range[0], era.range[1]);
-    }
-  }, [focus?.kind, focus?.id, w]);
+      if (era.range) zoomTo(era.range[0], era.range[1], 1.6, area.left, area.right);
+      return;
+    } else return;
+    // Once the zoom has settled (and names have slid to their rows), bring its row into the clear part.
+    const reveal = () => {
+      const el = svgRef.current?.querySelector(`[data-key="${key}"]`);
+      const box = wrap.current?.getBoundingClientRect();
+      if (!el || !box || !wrap.current) return;
+      const r = el.getBoundingClientRect();
+      const a = clearArea();
+      const top = r.top - box.top, bottom = r.bottom - box.top;
+      if (top >= a.top + 8 && bottom <= a.bottom - 8) return;
+      wrap.current.scrollTo({ top: wrap.current.scrollTop + (top + bottom) / 2 - (a.top + a.bottom) / 2, behavior: 'smooth' });
+    };
+    const t1 = setTimeout(reveal, 650), t2 = setTimeout(reveal, 1100);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [focus?.kind, focus?.id, w]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dated = EVENTS.filter((e) => e.year !== null).sort((a, b) => a.year! - b.year!);
   const undated = EVENTS.filter((e) => e.year === null);
   const personEvents = focus?.kind === 'person' ? new Set(dated.filter((e) => e.people.includes(focus.id)).map((e) => e.id)) : null;
 
   const spanBooks = BOOKS.filter((b) => b.span).sort((a, b) => a.span![0] - b.span![0]);
-  const spanRows = pack(spanBooks, (b) => [x(b.span![0]), Math.max(x(b.span![1]), x(b.span![0]) + 4)]);
+  // Rows are worked out at the zoom rounded to a step, and without regard to where the view is, so names
+  // and bars keep their rows while the timeline moves and change them only at the steps (sliding there).
+  const kq = Math.pow(2, Math.round(Math.log2(t.k) * 3) / 3);
+  const xq = (y: number) => base(y) * kq;
+  const spanRows = pack(spanBooks, (b) => [xq(b.span![0]), Math.max(xq(b.span![1]), xq(b.span![0]) + 4)]);
   const wrBooks = [...BOOKS].sort((a, b) => a[mode][0] - b[mode][0]);
-  const wrRows = pack(wrBooks, (b) => [x(b[mode][0]), Math.max(x(b[mode][1]), x(b[mode][0]) + 4)]);
+  const wrRows = pack(wrBooks, (b) => [xq(b[mode][0]), Math.max(xq(b[mode][1]), xq(b[mode][0]) + 4)]);
   const spanN = Math.max(...spanRows) + 1, wrN = Math.max(...wrRows) + 1;
 
   // The sections stack top to bottom, each a panel with a title strip over its content, and together
@@ -370,15 +438,14 @@ export default function TimelineView() {
 
   // Each event's name goes right of its dot, or left of it where it would run off the screen; names
   // are packed into rows so that none overlaps another, and an event with no row left shows only its dot.
-  // Only events whose dot is on screen are shown; the rest would be names cut off at an edge.
-  const onScreen = dated.map((e) => x(e.year!) >= 2 && x(e.year!) <= w - 2);
-  const evLeft = dated.map((e) => x(e.year!) < w - 4 && x(e.year!) + 10 + textWidth(e.title, EV_FONT, 700) > w - 6 && x(e.year!) - 10 - textWidth(e.title, EV_FONT, 700) > 6);
+  // Each event's name goes right of its dot, or left of it near the end of the timeline; names are
+  // packed into rows so that none overlaps another, and an event with no row left shows only its dot.
+  const evW = dated.map((e) => textWidth(e.title, EV_FONT, 700));
+  const evLeft = dated.map((e, i) => xq(e.year!) + 14 + evW[i] > xq(hi) + EDGE);
   const evRows = packEvents(dated.map((e, i) => {
-    const px = x(e.year!), tw = textWidth(e.title, EV_FONT, 700);
-    // Off-screen events take no room.
-    if (!onScreen[i]) return { at: px, span: [1e9 + i * 1e4, 1e9 + i * 1e4] };
+    const px = xq(e.year!), tw = evW[i];
     return { at: px, span: evLeft[i] ? [px - 14 - tw, px + 6] : [px - 6, px + 14 + tw] };
-  }), Math.max(1, Math.floor(evInner / 24) + 1)).map((r, i) => (onScreen[i] ? r : -2));
+  }), Math.max(1, Math.floor(evInner / 24) + 1));
   const evRowCount = Math.max(1, Math.max(...evRows) + 1);
   // The rows spread down the panel rather than bunching at its top.
   const pitch = evRowCount > 1 ? Math.min(64, evInner / (evRowCount - 1)) : 24;
@@ -392,7 +459,8 @@ export default function TimelineView() {
   const wrTop = spanEnd + GAP;
   const wrY = wrTop + HEAD + 8;
   const wrEnd = wrY + wrN * rh + 4;
-  const totalH = Math.max(h, (lanes.written ? wrEnd : wrTop - GAP) + 10);
+  // With a sheet open there is room to scroll anything up above it.
+  const totalH = Math.max(h, (lanes.written ? wrEnd : wrTop - GAP) + 10) + (focus ? Math.round(h * 0.55) : 0);
   const W = Math.max(400, w);
   const barH = Math.min(18, rh - 4);
 
@@ -443,8 +511,8 @@ export default function TimelineView() {
     return (
       <g
         key={`${kind}-${b.id}`}
-        transform={`translate(0, ${y0 + row * rh})`}
-        style={{ cursor: 'pointer', transition: 'opacity .25s' }}
+        data-key={`${kind}-${b.id}`}
+        style={{ cursor: 'pointer', transform: `translateY(${y0 + row * rh}px)`, transition: `opacity .25s, ${SLIDE}` }}
         opacity={dim ? 0.28 : 1}
         onMouseEnter={() => setHoverBook(b.id)}
         onMouseLeave={() => setHoverBook(null)}
@@ -523,34 +591,41 @@ export default function TimelineView() {
         {lanes.events && (
           <g>
             <line x1={6} x2={W - 6} y1={evBase} y2={evBase} stroke={SECTIONS.events.color} strokeOpacity={0.25} />
-            {/* Stems first, so every name and dot is drawn over them. */}
+            {/* Stems first, so every name and dot is drawn over them. Each hangs from the line and
+                stretches (or a name slides) to its row, so a change of row glides rather than jumps. */}
             {dated.map((e, i) => {
               const px = x(e.year!), row = evRows[i];
-              if (row < 0) return null;
+              if (row < 0 || px < -10 || px > w + 10) return null;
               const pdim = personEvents && !personEvents.has(e.id);
-              return <line key={e.id} x1={px} x2={px} y1={evBase} y2={evBase + EV_ROW0 + row * pitch} stroke={ERA_BY_ID[e.era].color} opacity={pdim ? 0.12 : 0.5} pointerEvents="none" />;
+              return (
+                <g key={e.id} transform={`translate(${px},${evBase})`} pointerEvents="none">
+                  <line y1={0} y2={1} vectorEffect="non-scaling-stroke" stroke={ERA_BY_ID[e.era].color} opacity={pdim ? 0.12 : 0.5} style={{ transform: `scaleY(${EV_ROW0 + row * pitch})`, transition: SLIDE }} />
+                </g>
+              );
             })}
             {dated.map((e, i) => {
               const px = x(e.year!);
               const row = evRows[i];
-              if (row === -2) return null;
               const on = focus?.kind === 'event' && focus.id === e.id;
+              const tw = textWidth(e.title, EV_FONT, on ? 700 : 500);
+              const tx = evLeft[i] ? -10 - tw : 10;
+              if (px + Math.min(tx, -8) > w + 4 || px + Math.max(tx + tw, 8) < -4) return null;
               const pdim = personEvents && !personEvents.has(e.id);
               const color = ERA_BY_ID[e.era].color;
-              const y = evBase + EV_ROW0 + Math.max(row, 0) * pitch;
-              const tw = textWidth(e.title, EV_FONT, on ? 700 : 500);
-              const tx = evLeft[i] ? px - 10 - tw : px + 10;
+              const dy = row >= 0 ? EV_ROW0 + row * pitch : 0;
               return (
-                <g key={e.id} style={{ cursor: 'pointer' }} opacity={pdim ? 0.25 : 1} onClick={() => peek({ kind: 'event', id: e.id })}>
-                  <circle cx={px} cy={row >= 0 ? y : evBase} r={on ? 7 : 5} fill={color} stroke="var(--bg)" strokeWidth={2} />
-                  {row >= 0 && (
-                    <>
-                      <rect x={tx - 3} y={y - 8} width={tw + 6} height={16} rx={4} fill="var(--bg)" opacity={0.85} />
-                      <text x={tx} y={y + 4} fontSize={EV_FONT} fontWeight={on ? 700 : 500} fill="var(--ink)">
-                        {e.title}
-                      </text>
-                    </>
-                  )}
+                <g key={e.id} transform={`translate(${px},${evBase})`} style={{ cursor: 'pointer' }} opacity={pdim ? 0.25 : 1} onClick={() => peek({ kind: 'event', id: e.id })}>
+                  <g data-key={`event-${e.id}`} style={{ transform: `translateY(${dy}px)`, transition: SLIDE }}>
+                    <circle r={on ? 7 : 5} fill={color} stroke={on ? 'var(--ink)' : 'var(--bg)'} strokeWidth={2} />
+                    {row >= 0 && (
+                      <>
+                        <rect x={tx - 3} y={-8} width={tw + 6} height={16} rx={4} fill="var(--bg)" opacity={0.85} />
+                        <text x={tx} y={4} fontSize={EV_FONT} fontWeight={on ? 700 : 500} fill="var(--ink)">
+                          {e.title}
+                        </text>
+                      </>
+                    )}
+                  </g>
                   <title>{`${e.title} — c. ${formatYear(e.year!)}${e.dateNote ? ` (${e.dateNote})` : ''}`}</title>
                 </g>
               );
