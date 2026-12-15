@@ -1121,7 +1121,6 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
 .note-typing .reader.split.stack .side { flex-basis: max(var(--split, 45%), 50%); max-height: calc(100% - var(--safe-t) - 100px); }
 .note-typing body:has(.reader.split) .corners { opacity: 0; pointer-events: none; }
 /* The Show menu's picture option shows a sample picture in place of a colour dot. */
-.tl-opt-pics svg { flex: none; width: 22px; height: 22px; padding: 3px; border-radius: 50%; background: var(--gold); fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
 /* A phone on its side: the People header keeps to
    two rows, title, search and layout across the top and the filters in one sideways-scrolling row,

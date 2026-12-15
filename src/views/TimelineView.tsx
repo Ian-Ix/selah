@@ -24,7 +24,6 @@ const GAP = 20;
 const LANES_KEY = 'selah.tl.lanes';
 const MODE_KEY = 'selah.tl.mode';
 const VIEW_KEY = 'selah.tl.view';
-const ICONS_KEY = 'selah.tl.icons';
 /** The periods, in order, with the years between the Testaments as one of them. */
 const BANDS = [
   ...ERAS.filter((e) => e.range).map((e) => ({ id: e.id, name: e.name, color: e.color, range: e.range! })),
@@ -114,9 +113,7 @@ export default function TimelineView() {
   const ROW = Math.round(17 * sc), HEAD = Math.round(28 * sc), RULER = Math.round(46 + 16 * (sc - 1));
   const EV_FONT = 12 * sc, EV_ROW0 = Math.round(18 * sc);
   // Pictures for event bullets (turned on in the Show menu), and the bullet's size either way.
-  const [icons, setIcons] = useState(() => localStorage.getItem(ICONS_KEY) === 'on');
-  useEffect(() => localStorage.setItem(ICONS_KEY, icons ? 'on' : 'off'), [icons]);
-  const R = icons ? Math.round(10.5 * sc) : 5;
+  const R = Math.round(10.5 * sc); // each event's dot carries a small drawing of it
   const LINE = Math.max(Math.round(24 * sc), 2 * R + 4); // the least distance between rows of names
   const wrap = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -436,29 +433,33 @@ export default function TimelineView() {
   // they fill the screen: events take whatever height the books leave, and with events off the book
   // rows grow a little.
   const TOP = head + RULER + 12;
-  const bottom = h - 10;
+  // On an upright phone the round Read button rises above the tab bar: keep the last row clear of it.
+  const bottom = h - (h > w ? 40 : 10);
   const bookRows = (lanes.span ? spanN : 0) + (lanes.written ? wrN : 0);
   const bookFixed = (lanes.span ? HEAD + 12 + GAP : 0) + (lanes.written ? HEAD + 12 + GAP : 0);
   const EV_MIN = HEAD + 10 + EV_ROW0 + 5 * LINE + 12;
   const spare = bottom - TOP - bookFixed - bookRows * ROW - (lanes.events ? EV_MIN : -GAP);
   const rh = !lanes.events && bookRows && spare > 0 ? Math.min(26 * sc, ROW + spare / bookRows) : ROW;
-  const evSec = lanes.events ? EV_MIN + Math.max(0, spare) : 0;
-  const evInner = evSec - HEAD - 10 - EV_ROW0 - 12; // from the first row of names to the last
+  let evSec = lanes.events ? EV_MIN + Math.max(0, spare) : 0;
+  let evInner = evSec - HEAD - 10 - EV_ROW0 - 12; // from the first row of names to the last
 
-  // Each event's name goes right of its dot, or left of it where it would run off the screen; names
-  // are packed into rows so that none overlaps another, and an event with no row left shows only its dot.
   // Each event's name goes right of its dot, or left of it near the end of the timeline; names are
-  // packed into rows so that none overlaps another, and an event with no row left shows only its dot.
+  // packed into rows so that none overlaps another. Every event gets a row: when there are more rows than
+  // the screen holds (large text, close-up), the panel grows and the timeline scrolls up and down.
   const evW = dated.map((e) => textWidth(e.title, EV_FONT, 700));
   const evLeft = dated.map((e, i) => xq(e.year!) + R + 9 + evW[i] > xq(hi) + EDGE);
   const evRows = packEvents(dated.map((e, i) => {
     const px = xq(e.year!), tw = evW[i];
     return { at: px, span: evLeft[i] ? [px - R - 9 - tw, px + R + 1] : [px - R - 1, px + R + 9 + tw] };
-  }), Math.max(1, Math.floor(evInner / LINE) + 1));
+  }), 99);
   // Spacing follows the rows used near the view (a view's width either side), so it changes seldom, and
   // smoothly, as the view moves on.
   const inReach = dated.map((e) => x(e.year!) > -w && x(e.year!) < 2 * w);
   const evRowCount = Math.max(1, Math.max(0, ...evRows.filter((_, i) => inReach[i])) + 1);
+  if (lanes.events && (evRowCount - 1) * LINE > evInner) {
+    evInner = (evRowCount - 1) * LINE;
+    evSec = evInner + HEAD + 10 + EV_ROW0 + 12;
+  }
   // The rows spread down the panel rather than bunching at its top.
   const pitch = evRowCount > 1 ? Math.min(Math.max(64, LINE * 1.6), evInner / (evRowCount - 1)) : LINE;
 
@@ -472,7 +473,7 @@ export default function TimelineView() {
   const wrY = wrTop + HEAD + 8;
   const wrEnd = wrY + wrN * rh + 4;
   // With a sheet open there is room to scroll anything up above it.
-  const totalH = Math.max(h, (lanes.written ? wrEnd : wrTop - GAP) + 10) + (focus ? Math.round(h * 0.55) : 0);
+  const totalH = Math.max(h, (lanes.written ? wrEnd : wrTop - GAP) + h - bottom) + (focus ? Math.round(h * 0.55) : 0);
   const W = Math.max(400, w);
   const barH = Math.min(18 * sc, rh - 4);
 
@@ -651,7 +652,7 @@ export default function TimelineView() {
                 <g key={e.id} transform={`translate(${px},${evBase})`} style={{ cursor: 'pointer' }} opacity={pdim ? 0.25 : 1} onClick={() => peek({ kind: 'event', id: e.id })}>
                   <g data-key={`event-${e.id}`} style={{ transform: `translateY(${dy}px)`, transition: SLIDE }}>
                     <circle r={on ? R + 2 : R} fill={color} stroke={on ? 'var(--ink)' : 'var(--bg)'} strokeWidth={2} />
-                    {icons && EVENT_ICONS[e.id] && (
+                    {EVENT_ICONS[e.id] && (
                       <path
                         d={EVENT_ICONS[e.id]}
                         transform={`scale(${(R * 1.3) / 24}) translate(-12,-12)`}
@@ -767,14 +768,6 @@ export default function TimelineView() {
                   </span>
                 </label>
               ))}
-              <label className="tl-opt tl-opt-pics">
-                <input type="checkbox" checked={icons} onChange={() => setIcons((v) => !v)} />
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={EVENT_ICONS.exodus} /></svg>
-                <span>
-                  <b>Event pictures</b>
-                  <small>a small drawing for each event</small>
-                </span>
-              </label>
               <div className={`tl-menu-row ${lanes.written ? '' : 'off'}`}>
                 <span>Writing dates</span>
                 <div className="seg" role="group" aria-label="Dating">
