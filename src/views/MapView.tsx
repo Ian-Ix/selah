@@ -12,7 +12,7 @@ import { loadBorderIndex } from '../lib/borders';
 import { softwareRendering } from '../lib/gpu';
 import { Peek } from '../components/Peek';
 import { Atmosphere, Terrain } from './map/Terrain';
-import { Controls, Director, START_CAMERA } from './map/CameraRig';
+import { Controls, Director, START_CAMERA, ViewShift } from './map/CameraRig';
 import { Routes } from './map/Routes';
 import { BorderFill, BorderLines, TribeLayer, useBorderSnapshot } from './map/Borders';
 import { newRegistry, OverlayLayer, OverlaySync, type AreaLabel } from './map/Overlay';
@@ -141,7 +141,41 @@ export default function MapView() {
     setBorders(on);
     if (on && era !== 'all') chooseEra(era);
   };
-  const right = focus ? 'min(460px, 40%)' : '22px';
+  // With a sheet open the compass and bottom controls keep to its left (on a phone on its side the sheet
+  // runs down the right; upright it is along the bottom, and they stay where they are).
+  const sideways = window.matchMedia('(max-width: 760px) and (orientation: landscape)').matches;
+  const right = focus ? (sideways ? 'calc(min(360px, 52%) + 16px)' : 'min(460px, 40%)') : '22px';
+
+  // With a sheet open, the chosen place is shown in the middle of the map the sheet leaves clear (above
+  // a sheet along the bottom, left of one down the side), so the pin is never hidden under it.
+  const [shift, setShift] = useState({ x: 0, y: 0 });
+  useEffect(() => {
+    let raf = 0;
+    const measure = () => {
+      const view = document.querySelector('.map-view')?.getBoundingClientRect();
+      const sheet = document.querySelector('.map-view .peek')?.getBoundingClientRect();
+      const head = document.querySelector('.map-view .vhead')?.getBoundingClientRect();
+      if (!view || !sheet || !focus) return setShift({ x: 0, y: 0 });
+      const top = head ? head.bottom - view.top : 0;
+      if (sheet.width > view.width * 0.8) {
+        // Along the bottom: centre between the header and the sheet's top.
+        const clear = (top + sheet.top - view.top) / 2;
+        setShift({ x: 0, y: Math.max(0, view.height / 2 - clear) });
+      } else {
+        const clear = (sheet.left - view.left) / 2;
+        setShift({ x: Math.max(0, view.width / 2 - clear), y: 0 });
+      }
+    };
+    // After the sheet has appeared (and again once its entrance has settled).
+    raf = requestAnimationFrame(() => requestAnimationFrame(measure));
+    const t = setTimeout(measure, 450);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+      window.removeEventListener('resize', measure);
+    };
+  }, [focus]);
 
   return (
     <div className="map-view" style={{ position: 'absolute', inset: 0 }}>
@@ -165,6 +199,7 @@ export default function MapView() {
         <Routes ids={routeIds} animate={!slow} />
         <Controls />
         <Director target={target} northSignal={north} />
+        <ViewShift shift={shift} />
         <OverlaySync reg={reg} places={shown} dimmed={dimmed} selected={focusPlace} areas={areas} />
       </Canvas>
 

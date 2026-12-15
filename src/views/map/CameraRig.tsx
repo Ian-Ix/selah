@@ -113,3 +113,28 @@ export function Director({ target, northSignal }: { target: THREE.Vector3 | null
   });
   return null;
 }
+
+/**
+ * Shifts the picture so that the point the camera looks at (where it flies to a chosen place) sits in
+ * the middle of the part of the map not covered by the open sheet, rather than in the middle of the
+ * screen. `shift` is in pixels: how far to move the picture up (y) and left (x). Eased, so it glides.
+ */
+export function ViewShift({ shift }: { shift: { x: number; y: number } }) {
+  const { camera, size, invalidate } = useThree() as unknown as { camera: THREE.PerspectiveCamera; size: { width: number; height: number }; invalidate: () => void };
+  const cur = useRef({ x: 0, y: 0, w: 0, h: 0 });
+  useEffect(() => invalidate(), [shift.x, shift.y, invalidate]);
+  useFrame((_, dt) => {
+    const c = cur.current;
+    const k = 1 - Math.pow(0.003, Math.min(dt, 0.1));
+    let x = c.x + (shift.x - c.x) * k, y = c.y + (shift.y - c.y) * k;
+    if (Math.abs(x - shift.x) < 0.5) x = shift.x;
+    if (Math.abs(y - shift.y) < 0.5) y = shift.y;
+    if (x === c.x && y === c.y && c.w === size.width && c.h === size.height) return;
+    cur.current = { x, y, w: size.width, h: size.height };
+    if (x === 0 && y === 0) camera.clearViewOffset();
+    else camera.setViewOffset(size.width, size.height, x, y, size.width, size.height);
+    camera.updateProjectionMatrix();
+    invalidate();
+  });
+  return null;
+}

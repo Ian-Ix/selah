@@ -493,10 +493,10 @@ select.select {
 /* On the timeline the sheet is shorter, so what was tapped stays in sight above it; on a phone on its
    side it runs down the right instead. */
 @media (max-width: 760px) {
-  .peek.peek-in-timeline { height: 50%; }
+  .peek.peek-in-timeline, .peek.peek-in-map { height: 50%; }
 }
 @media (max-width: 760px) and (orientation: landscape) {
-  .peek.peek-in-timeline { top: 60px; bottom: 8px; left: auto; right: 8px; width: min(360px, 52%); height: auto; }
+  .peek.peek-in-timeline, .peek.peek-in-map { top: 60px; bottom: 8px; left: auto; right: 8px; width: min(360px, 52%); height: auto; }
 }
 
 /* Book picker */
@@ -598,8 +598,8 @@ select.select {
 .era-strip .chip { flex: none; }
 .era-strip .sep { width: 1px; background: var(--line-2); margin: 0 4px; flex: none; }
 /* The periods scroll; the layers beside them stay put. On an upright phone the layers sit above. */
-.map-row { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
-.map-row .era-strip { flex: 1 1 auto; min-width: 0; }
+.map-row { display: flex; flex-wrap: wrap-reverse; gap: 8px; align-items: stretch; min-width: 0; }
+.map-row .era-strip { flex: 1 1 220px; min-width: 0; }
 .map-layers { flex: none; display: flex; gap: 6px; padding: 8px; }
 .map-layers .chip { flex: none; }
 @media (max-width: 760px) and (orientation: portrait) {
