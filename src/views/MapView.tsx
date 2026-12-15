@@ -74,6 +74,7 @@ export default function MapView() {
   // A people group tied to a realm: show the borders at that period, or the tribal allotments.
   const groupMap = focus?.kind === 'group' ? GROUP_BY_ID[focus.id]?.map ?? null : null;
   const setTribesOn = useMap((s) => s.setTribes);
+  const tribesOn = useMap((s) => s.tribes);
   useEffect(() => {
     if (!groupMap || 'place' in groupMap) return;
     setBorders(true);
@@ -218,6 +219,7 @@ export default function MapView() {
 
       <div className="map-bottom" style={{ right }}>
         {borders && <BorderTimeline onSettle={onSettle} onClose={() => setBorders(false)} />}
+        <div className="map-row">
         <div className="era-strip glass">
           <button className="chip" aria-pressed={era === 'all'} onClick={() => chooseEra('all')}>All periods</button>
           {ERAS.map((e) => (
@@ -226,9 +228,24 @@ export default function MapView() {
               {e.name}
             </button>
           ))}
-          <span className="sep" />
+        </div>
+        {/* The layers sit apart from the periods, so they are always in view without scrolling to them. */}
+        <div className="map-layers glass" role="group" aria-label="Layers">
           <button className="chip" aria-pressed={journeys} onClick={() => setJourneys(!journeys)}>Journeys</button>
           <button className="chip" aria-pressed={borders} onClick={toggleBorders}>Borders</button>
+          <button
+            className="chip"
+            aria-pressed={borders && tribesOn}
+            title="The tribal allotments of Joshua 13–19"
+            onClick={() => {
+              if (borders && tribesOn) return setTribesOn(false);
+              if (!borders) toggleBorders();
+              setTribesOn(true);
+            }}
+          >
+            Tribes
+          </button>
+        </div>
         </div>
       </div>
       <div className="map-attrib">Elevation © Mapzen/AWS terrain tiles · Natural Earth · borders approximate</div>
