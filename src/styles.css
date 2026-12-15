@@ -603,8 +603,9 @@ select.select {
 .map-layers { flex: none; display: flex; gap: 6px; padding: 8px; }
 .map-layers .chip { flex: none; }
 @media (max-width: 760px) and (orientation: portrait) {
-  .map-row { flex-direction: column-reverse; align-items: flex-start; }
-  .map-row .era-strip { align-self: stretch; }
+  /* Stacked, so the strip keeps its natural height (its basis would otherwise be read as a height). */
+  .map-row { flex-direction: column-reverse; flex-wrap: nowrap; align-items: flex-start; }
+  .map-row .era-strip { flex: none; align-self: stretch; }
 }
 
 .btl { padding: 10px 18px 12px; }

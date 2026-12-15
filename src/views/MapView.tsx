@@ -144,7 +144,8 @@ export default function MapView() {
   // With a sheet open the compass and bottom controls keep to its left (on a phone on its side the sheet
   // runs down the right; upright it is along the bottom, and they stay where they are).
   const sideways = window.matchMedia('(max-width: 760px) and (orientation: landscape)').matches;
-  const right = focus ? (sideways ? 'calc(min(360px, 52%) + 16px)' : 'min(460px, 40%)') : '22px';
+  const upright = window.matchMedia('(max-width: 760px) and (orientation: portrait)').matches;
+  const right = focus && !upright ? (sideways ? 'calc(min(360px, 52%) + 16px)' : 'min(460px, 40%)') : '22px';
 
   // With a sheet open, the chosen place is shown in the middle of the map the sheet leaves clear (above
   // a sheet along the bottom, left of one down the side), so the pin is never hidden under it.
