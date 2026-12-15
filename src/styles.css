@@ -1145,3 +1145,34 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
   .people-head .chip-row .chip { flex: none; }
   .people-head .sub { display: none; }
 }
+
+/* ---------- Prophecy tab ---------- */
+/* Underlines in the text: a prophecy in gold, its fulfillment in teal, a related passage dotted. */
+.verse.proph-v { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 0.22em; text-decoration-skip-ink: none; }
+.verse.proph-v.prophecy { text-decoration-color: var(--proph-p); }
+.verse.proph-v.fulfillment { text-decoration-color: var(--proph-f); }
+.verse.proph-v.related { text-decoration-style: dotted; text-decoration-color: var(--ink-3); }
+:root { --proph-p: #c49a2c; --proph-f: #2a8b9b; }
+.proph-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 2px 10px; font-size: 12px; color: var(--ink-3); }
+.proph-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.proph-u { display: inline-block; width: 18px; height: 0; border-bottom: 2px solid; }
+.proph-u.prophecy { border-color: var(--proph-p); }
+.proph-u.fulfillment { border-color: var(--proph-f); }
+.proph-u.related { border-bottom-style: dotted; border-color: var(--ink-3); }
+.proph-intro { margin: 0 2px 12px; font-size: 13.5px; color: var(--ink-2); }
+.proph-back { padding: 4px 0; border: 0; background: none; font: 500 13px var(--sans); color: var(--accent); cursor: pointer; }
+.proph-where { margin: 6px 2px 10px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.proph-card { margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); overflow: hidden; }
+.proph-head { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; width: 100%; padding: 12px 14px; border: 0; background: none; text-align: left; color: var(--ink); cursor: pointer; }
+.proph-head:disabled { cursor: default; }
+.proph-status { grid-column: 1 / -1; justify-self: start; padding: 2px 8px; border-radius: 999px; font: 600 11px var(--sans); color: #fff; }
+.proph-title { font: 500 18px/1.25 var(--serif); }
+.proph-ref { align-self: end; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.proph-body { padding: 0 14px 12px; }
+.proph-summary { margin: 0 0 12px; font: 400 16px/1.5 var(--serif); color: var(--ink-2); }
+.proph-note { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid; border-radius: 4px; background: var(--bg); font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.proph-tension { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #b0447e 9%, transparent); font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.proph-tension b { display: block; margin-bottom: 3px; font-size: 12px; color: #b0447e; }
+.proph-passages .sec { margin: 14px 0 8px; }
+.proph-pref { margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--accent); }
+.refchip.here { opacity: 0.7; }

@@ -19,10 +19,12 @@ import { WordPanel, type WordSel } from '../components/WordPanel';
 import { alignBsb, getChapterWords, splitWords, type Tok } from '../lib/words';
 import { Peek } from '../components/Peek';
 import { NotesPanel } from '../components/NotesPanel';
+import { ProphecyPanel } from '../components/ProphecyPanel';
+import { PROPHECY_VERSES } from '../data/prophecies';
 import { dropVerse } from '../lib/notes';
 import { KeyCard } from '../components/KeyCard';
 import { KeyError, trackFums } from '../lib/licensed';
-import { IconAlefOmega, IconChevronL, IconChevronR, IconClose, IconColumns, IconCompass, IconGlobeFace, IconNotepad, IconSearch, IconThought } from '../components/Icons';
+import { IconAlefOmega, IconChevronL, IconChevronR, IconClose, IconColumns, IconCompass, IconGlobeFace, IconNotepad, IconProphecy, IconSearch, IconThought } from '../components/Icons';
 import type { StudyTab } from '../store';
 
 function useChapter(translation: string, book: string, chapter: number) {
@@ -68,7 +70,7 @@ function effectiveTranslation(id: string, book: string) {
 /* ------------------------------------------------------------------ */
 
 function ChapterText({
-  translation, book, chapter, onTarget, onLeave, onVerse, opts, wordMode, wordSel, onWord, verseTap, pair,
+  translation, book, chapter, onTarget, onLeave, onVerse, opts, wordMode, wordSel, onWord, verseTap, pair, prophecy,
 }: {
   translation: string; book: string; chapter: number;
   onTarget: (t: Target, el: HTMLElement, click: boolean) => void;
@@ -80,6 +82,8 @@ function ChapterText({
   onWord: (s: WordSel) => void;
   /** While the Commentary tab is open, a tap anywhere on a verse opens its commentary. */
   verseTap: boolean;
+  /** While the Prophecy tab is open: underline verses tied to a prophecy. */
+  prophecy?: boolean;
   /** Comparing on an upright screen: which of the two translations this is (0 or 1). Its verses are
    *  laid out in alternate rows of a shared grid, so each verse of one is followed by the same verse
    *  of the other. */
@@ -130,11 +134,14 @@ function ChapterText({
       {data.verses.map((v) => {
         const segs = wordMode ? [] : annotate(v.text, book, chapter, opts, v.number);
         const hl = highlight && v.number >= highlight.from && v.number <= highlight.to;
+        // Its part in a prophecy, if any: the prophecy itself first, then a fulfillment, then related.
+        const pm = prophecy ? PROPHECY_VERSES[`${book} ${chapter}`]?.[v.number] : undefined;
+        const role = pm && (['prophecy', 'fulfillment', 'related'] as const).find((r) => pm.some((m) => m.role === r));
         return (
           <span key={v.number} className={pair !== undefined ? `vpair p${pair}` : undefined} style={pair !== undefined ? { gridRow: v.number * 2 + pair } : undefined}>
             {v.heading && pair !== 1 && <h3>{v.heading}</h3>}
             {pair !== undefined && v === data.verses[0] && <span className="tr-tag">{meta?.short ?? tr}</span>}
-            <span id={`v-${tr}-${v.number}`} className={`verse ${v.poetry ? 'poetry' : ''} ${hl ? 'hl' : ''} ${selected === v.number ? 'sel' : ''} ${v.jesus ? 'jesus' : ''} ${verseTap ? 'tappable' : ''}`}
+            <span id={`v-${tr}-${v.number}`} className={`verse ${v.poetry ? 'poetry' : ''} ${hl ? 'hl' : ''} ${selected === v.number ? 'sel' : ''} ${v.jesus ? 'jesus' : ''} ${verseTap ? 'tappable' : ''} ${role ? `proph-v ${role}` : ''}`}
               onClick={verseTap ? (e) => {
                 // Buttons inside the verse (its number, footnotes) do their own thing; selecting text is not a tap.
                 if ((e.target as HTMLElement).closest('button, a')) return;
@@ -484,6 +491,7 @@ const STUDY_TABS: [StudyTab, string, typeof IconThought][] = [
   ['places', 'People & places', IconGlobeFace],
   ['word', 'Languages', IconAlefOmega],
   ['commentary', 'Commentary', IconThought],
+  ['prophecy', 'Prophecy', IconProphecy],
   ['notes', 'Notes', IconNotepad],
 ];
 
@@ -505,7 +513,9 @@ export function Reader() {
   const opts = useMemo(() => ({ entities: panel && tab === 'places' }), [panel, tab]);
   // While the Commentary tab is open a tapped verse opens its commentary; while Notes is open it
   // goes into the note as a link.
-  const verseTap = panel && (tab === 'commentary' || tab === 'notes');
+  // While Prophecy is open, verses tied to a prophecy are underlined, and a tapped verse shows its prophecies.
+  const verseTap = panel && (tab === 'commentary' || tab === 'notes' || tab === 'prophecy');
+  const prophecy = panel && tab === 'prophecy';
   useEffect(() => {
     if (!wordMode) setWordSel(null);
   }, [wordMode]);
@@ -603,6 +613,7 @@ export function Reader() {
   const closePanel = () => setPanel(false);
   const onVerse = (n: number) => {
     if (panel && tab === 'notes') return dropVerse(`${book} ${chapter}:${n}`, book, chapter);
+    if (panel && tab === 'prophecy') return selectVerse(useStore.getState().selectedVerse === n ? null : n);
     selectVerse(useStore.getState().selectedVerse === n ? null : n);
     setTab('commentary');
     setPanel(true);
@@ -682,7 +693,7 @@ export function Reader() {
                 <div className="page-inner">
                   <h1 className="chapter-title">{b.name} {b.chapters > 1 ? chapter : ''}</h1>
                   <p className="chapter-sub">{b.genre} · {b.author} · {trName(effectiveTranslation(translation, book))}</p>
-                  <ChapterText translation={translation} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} verseTap={verseTap} />
+                  <ChapterText translation={translation} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} verseTap={verseTap} prophecy={prophecy} />
                 </div>
               )}
               {compareWith && (
@@ -695,7 +706,7 @@ export function Reader() {
                     // Upright: one column, each verse followed by the same verse in the other translation.
                     <div className="page-inner interleave">
                       {[translation, compareWith].map((t, i) => (
-                        <ChapterText key={t} pair={i as 0 | 1} translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} verseTap={verseTap} />
+                        <ChapterText key={t} pair={i as 0 | 1} translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} verseTap={verseTap} prophecy={prophecy} />
                       ))}
                     </div>
                   ) : (
@@ -703,7 +714,7 @@ export function Reader() {
                     {[translation, compareWith].map((t) => (
                       <div key={t}>
                         <div className="col-head">{TRANSLATIONS.find((x) => x.id === effectiveTranslation(t, book))?.name}</div>
-                        <ChapterText translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} verseTap={verseTap} />
+                        <ChapterText translation={t} book={book} chapter={chapter} onTarget={onTarget} onLeave={scheduleHide} onVerse={onVerse} opts={opts} wordMode={wordMode} wordSel={wordSel} onWord={onWord} verseTap={verseTap} prophecy={prophecy} />
                       </div>
                     ))}
                   </div>
@@ -749,6 +760,7 @@ export function Reader() {
                 </div>
               ))}
               {tab === 'places' && <ChapterContext />}
+              {tab === 'prophecy' && <ProphecyPanel />}
               {tab === 'notes' && <NotesPanel />}
             </div>
           </motion.aside>

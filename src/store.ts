@@ -4,7 +4,7 @@ import type { Ref } from './lib/refs';
 
 export type View = 'read' | 'map' | 'timeline' | 'people' | 'topics' | 'words' | 'commentaries' | 'notebook';
 /** Tabs of the reader's context panel. */
-export type StudyTab = 'places' | 'word' | 'commentary' | 'notes';
+export type StudyTab = 'places' | 'word' | 'commentary' | 'prophecy' | 'notes';
 
 export type Focus =
   | { kind: 'person'; id: string }

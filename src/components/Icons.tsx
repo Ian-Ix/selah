@@ -73,3 +73,6 @@ export const IconNotepad = (p: P) => (
     <path d="M19.500 16.200h-3a2 2 0 0 0-2 2v3M8.200 2.800v3.800M12 2.800v3.800M15.800 2.800v3.800M8 10.800h8M8 14.300h5" />
   </svg>
 );
+
+/** A scroll with a spark: prophecy. */
+export const IconProphecy = (p: P) => (<svg {...base} {...p}><path d="M6 4.5h10.500a2 2 0 0 1 2 2V17" /><path d="M6 4.5a2 2 0 0 0-2 2v1h2.500M6 4.5a2 2 0 0 1 2 2v12a2 2 0 0 0 2 2h8.500a2 2 0 0 0 2-2V17H10.500v1.500a2 2 0 0 1-2 2" /><path d="M13 7.800l.7 1.800 1.800.7-1.800.7-.7 1.800-.7-1.800-1.800-.7 1.800-.7z" /></svg>);
