@@ -94,7 +94,7 @@ const FULFILLED_HEAD: Record<ProphecyStatus, string> = {
 
 function ProphecyCard({ p, expanded, onToggle }: { p: Prophecy; expanded: boolean; onToggle?: () => void }) {
   const { book, chapter } = useStore();
-  const first = p.prophecy[0];
+  const first = p.prophecy[0] ?? p.fulfillment[0];
   return (
     <article className={`proph-card ${expanded ? 'open' : ''}`}>
       <button className="proph-head" onClick={onToggle} disabled={!onToggle} aria-expanded={expanded}>
