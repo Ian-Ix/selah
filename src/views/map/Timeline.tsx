@@ -4,10 +4,11 @@ import { useMap } from './state';
 const yearLabel = (y: number) => (y < 0 ? `${Math.round(-y)} BC` : `AD ${Math.round(y)}`);
 
 /**
- * The border timeline: one stop per political map, evenly spaced. Dragging between stops blends the
- * two maps; letting go settles on the nearest one.
+ * The map's timeline: one stop per period (and political map), evenly spaced. Choosing a stop shows
+ * that period's places and, with borders on, its borders; dragging between stops blends the two
+ * maps, and letting go settles on the nearest. "All periods" shows every place.
  */
-export function BorderTimeline({ onSettle, onClose }: { onSettle: (index: number) => void; onClose: () => void }) {
+export function BorderTimeline({ onSettle, all, onAll }: { onSettle: (index: number) => void; all: boolean; onAll: () => void }) {
   const snapshots = useMap((s) => s.snapshots);
   const pos = useMap((s) => s.pos);
   const setPos = useMap((s) => s.setPos);
@@ -32,11 +33,17 @@ export function BorderTimeline({ onSettle, onClose }: { onSettle: (index: number
   };
 
   return (
-    <div className="btl glass" role="group" aria-label="Political map timeline">
+    <div className={`btl glass${all ? ' all' : ''}`} role="group" aria-label="Map timeline">
       <div className="btl-head">
-        <span className="btl-year">c. {yearLabel(year)}</span>
-        <span className="btl-title">{near.title}</span>
-        <button className="btl-x" onClick={onClose} aria-label="Hide borders">×</button>
+        {all ? (
+          <span className="btl-title">All periods</span>
+        ) : (
+          <>
+            <span className="btl-year">c. {yearLabel(year)}</span>
+            <span className="btl-title">{near.title}</span>
+          </>
+        )}
+        <button className="chip btl-all" aria-pressed={all} onClick={onAll}>All periods</button>
       </div>
       <div
         className="btl-track"

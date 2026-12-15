@@ -3,7 +3,7 @@ import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useStore } from '../store';
 import { PLACES, PLACE_BY_ID, ROUTES, type Place } from '../data/places';
-import { ERAS, type EraId } from '../data/eras';
+import { type EraId } from '../data/eras';
 import { EVENT_BY_ID } from '../data/events';
 import { PERSON_BY_ID } from '../data/people';
 import { GROUP_BY_ID } from '../data/groups';
@@ -254,21 +254,7 @@ export default function MapView() {
       )}
 
       <div className="map-bottom" style={{ right }}>
-        {borders && <BorderTimeline onSettle={onSettle} onClose={() => setBorders(false)} />}
-        <div className="map-row">
-        {/* With the borders timeline open it picks the period, so the period strip steps aside. */}
-        {!borders && (
-        <div className="era-strip glass">
-          <button className="chip" aria-pressed={era === 'all'} onClick={() => chooseEra('all')}>All periods</button>
-          {ERAS.map((e) => (
-            <button key={e.id} className="chip" aria-pressed={era === e.id} onClick={() => chooseEra(e.id)}>
-              <span className="dot" style={{ background: e.color }} />
-              {e.name}
-            </button>
-          ))}
-        </div>
-        )}
-        {/* The layers sit apart from the periods, so they are always in view without scrolling to them. */}
+        {/* The layers, always in view, over the timeline that picks the period. */}
         <div className="map-layers glass" role="group" aria-label="Layers">
           <button className="chip" aria-pressed={journeys} onClick={() => setJourneys(!journeys)}>Journeys</button>
           <button className="chip" aria-pressed={borders} onClick={toggleBorders}>Borders</button>
@@ -285,7 +271,7 @@ export default function MapView() {
             Tribes
           </button>
         </div>
-        </div>
+        <BorderTimeline onSettle={onSettle} all={era === 'all'} onAll={() => setEra('all')} />
       </div>
       <div className="map-attrib">Elevation © Mapzen/AWS terrain tiles · Natural Earth · borders approximate</div>
       <Peek view="map" />
