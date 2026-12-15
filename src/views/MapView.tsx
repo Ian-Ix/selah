@@ -220,6 +220,8 @@ export default function MapView() {
       <div className="map-bottom" style={{ right }}>
         {borders && <BorderTimeline onSettle={onSettle} onClose={() => setBorders(false)} />}
         <div className="map-row">
+        {/* With the borders timeline open it picks the period, so the period strip steps aside. */}
+        {!borders && (
         <div className="era-strip glass">
           <button className="chip" aria-pressed={era === 'all'} onClick={() => chooseEra('all')}>All periods</button>
           {ERAS.map((e) => (
@@ -229,6 +231,7 @@ export default function MapView() {
             </button>
           ))}
         </div>
+        )}
         {/* The layers sit apart from the periods, so they are always in view without scrolling to them. */}
         <div className="map-layers glass" role="group" aria-label="Layers">
           <button className="chip" aria-pressed={journeys} onClick={() => setJourneys(!journeys)}>Journeys</button>
