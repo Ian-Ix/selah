@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { scaleLinear } from 'd3-scale';
 import { select } from 'd3-selection';
 import { zoom as d3zoom, zoomIdentity, zoomTransform, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
-import { useStore } from '../store';
+import { useStore, TL_SCALES } from '../store';
+import { EVENT_ICONS } from '../data/eventIcons';
 import { BOOKS, BOOK_BY_ID, GENRE_COLORS, formatYear, type Book } from '../data/books';
 import { EVENTS, EVENT_BY_ID } from '../data/events';
 import { ERAS, ERA_BY_ID } from '../data/eras';
@@ -11,26 +12,19 @@ import { Peek } from '../components/Peek';
 import { textWidth } from '../lib/labels';
 
 const DOMAIN: [number, number] = [-2250, 130];
-const ROW = 17;
 const PAD_L = 16;
 const MAX_K = 120;
 /** Room kept beyond the first and last thing on the timeline, in pixels. */
 const EDGE = 24;
 /** How long names take to slide to new rows as the zoom changes. */
 const SLIDE = 'transform .35s cubic-bezier(.2,.7,.2,1)';
-/** Height of a section's title strip, and the space between sections. */
-const HEAD = 28;
+/** The space between sections. */
 const GAP = 20;
-/** Height of the ruler (period names and years) that stays under the header. */
-const RULER = 46;
-/** Font size of event names. */
-const EV_FONT = 12;
-/** How far below the line the first row of event names sits (events with no room stay on the line). */
-const EV_ROW0 = 18;
 /** Where the open sections, the dating and the years in view are remembered. */
 const LANES_KEY = 'selah.tl.lanes';
 const MODE_KEY = 'selah.tl.mode';
 const VIEW_KEY = 'selah.tl.view';
+const ICONS_KEY = 'selah.tl.icons';
 /** The periods, in order, with the years between the Testaments as one of them. */
 const BANDS = [
   ...ERAS.filter((e) => e.range).map((e) => ({ id: e.id, name: e.name, color: e.color, range: e.range! })),
@@ -38,7 +32,6 @@ const BANDS = [
 ].sort((a, b) => a.range[0] - b.range[0]);
 /** Shorter names for the period button, where the full one would be cut off on a phone. */
 const SHORT: Record<string, string> = { return: 'Return', between: 'Between Testaments', exodus: 'Exodus & conquest' };
-const mid = (r: [number, number]) => (r[0] + r[1]) / 2;
 /** The three sections, each with its own accent so they read apart at a glance. */
 const SECTIONS = {
   events: { title: 'Events', sub: 'what happened, and when', color: '#b0702a' },
@@ -100,8 +93,9 @@ function packEvents(items: { at: number; span: [number, number] | number[] }[], 
 const baseFor = (W: number) => scaleLinear().domain(DOMAIN).range([PAD_L, W - PAD_L]);
 /** The years to show for a period: the period with a little to either side. */
 const eraView = (r: [number, number]): [number, number] => {
-  const pad = Math.max(8, (r[1] - r[0]) * 0.08);
-  return [r[0] - pad, r[1] + pad];
+  // More room after the period than before it, for the names of its last events.
+  const len = r[1] - r[0];
+  return [r[0] - Math.max(6, len * 0.06), r[1] + Math.max(12, len * 0.3)];
 };
 
 function niceTicks(a: number, b: number, px: number) {
@@ -115,6 +109,15 @@ function niceTicks(a: number, b: number, px: number) {
 }
 
 export default function TimelineView() {
+  // The timeline's own text size scales its names, and the rows and strips that hold them.
+  const sc = TL_SCALES[useStore((s) => s.tlTextSize)] ?? 1;
+  const ROW = Math.round(17 * sc), HEAD = Math.round(28 * sc), RULER = Math.round(46 + 16 * (sc - 1));
+  const EV_FONT = 12 * sc, EV_ROW0 = Math.round(18 * sc);
+  // Pictures for event bullets (turned on in the Show menu), and the bullet's size either way.
+  const [icons, setIcons] = useState(() => localStorage.getItem(ICONS_KEY) === 'on');
+  useEffect(() => localStorage.setItem(ICONS_KEY, icons ? 'on' : 'off'), [icons]);
+  const R = icons ? Math.round(10.5 * sc) : 5;
+  const LINE = Math.max(Math.round(24 * sc), 2 * R + 4); // the least distance between rows of names
   const wrap = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown>>();
@@ -131,6 +134,8 @@ export default function TimelineView() {
     }
   });
   const [menu, setMenu] = useState<'era' | 'show' | null>(null);
+  /** The period last picked from the period button or its steps. */
+  const chosenEra = useRef<string | null>(null);
   /** The book bar last tapped, so opening it shows that bar (its narrated period or its writing). */
   const tapped = useRef<{ id: string; kind: 'span' | 'written' } | null>(null);
   useEffect(() => localStorage.setItem(LANES_KEY, JSON.stringify(lanes)), [lanes]);
@@ -434,9 +439,9 @@ export default function TimelineView() {
   const bottom = h - 10;
   const bookRows = (lanes.span ? spanN : 0) + (lanes.written ? wrN : 0);
   const bookFixed = (lanes.span ? HEAD + 12 + GAP : 0) + (lanes.written ? HEAD + 12 + GAP : 0);
-  const EV_MIN = HEAD + 10 + EV_ROW0 + 5 * 24 + 12;
+  const EV_MIN = HEAD + 10 + EV_ROW0 + 5 * LINE + 12;
   const spare = bottom - TOP - bookFixed - bookRows * ROW - (lanes.events ? EV_MIN : -GAP);
-  const rh = !lanes.events && bookRows && spare > 0 ? Math.min(26, ROW + spare / bookRows) : ROW;
+  const rh = !lanes.events && bookRows && spare > 0 ? Math.min(26 * sc, ROW + spare / bookRows) : ROW;
   const evSec = lanes.events ? EV_MIN + Math.max(0, spare) : 0;
   const evInner = evSec - HEAD - 10 - EV_ROW0 - 12; // from the first row of names to the last
 
@@ -445,14 +450,17 @@ export default function TimelineView() {
   // Each event's name goes right of its dot, or left of it near the end of the timeline; names are
   // packed into rows so that none overlaps another, and an event with no row left shows only its dot.
   const evW = dated.map((e) => textWidth(e.title, EV_FONT, 700));
-  const evLeft = dated.map((e, i) => xq(e.year!) + 14 + evW[i] > xq(hi) + EDGE);
+  const evLeft = dated.map((e, i) => xq(e.year!) + R + 9 + evW[i] > xq(hi) + EDGE);
   const evRows = packEvents(dated.map((e, i) => {
     const px = xq(e.year!), tw = evW[i];
-    return { at: px, span: evLeft[i] ? [px - 14 - tw, px + 6] : [px - 6, px + 14 + tw] };
-  }), Math.max(1, Math.floor(evInner / 24) + 1));
-  const evRowCount = Math.max(1, Math.max(...evRows) + 1);
+    return { at: px, span: evLeft[i] ? [px - R - 9 - tw, px + R + 1] : [px - R - 1, px + R + 9 + tw] };
+  }), Math.max(1, Math.floor(evInner / LINE) + 1));
+  // Spacing follows the rows used near the view (a view's width either side), so it changes seldom, and
+  // smoothly, as the view moves on.
+  const inReach = dated.map((e) => x(e.year!) > -w && x(e.year!) < 2 * w);
+  const evRowCount = Math.max(1, Math.max(0, ...evRows.filter((_, i) => inReach[i])) + 1);
   // The rows spread down the panel rather than bunching at its top.
-  const pitch = evRowCount > 1 ? Math.min(64, evInner / (evRowCount - 1)) : 24;
+  const pitch = evRowCount > 1 ? Math.min(Math.max(64, LINE * 1.6), evInner / (evRowCount - 1)) : LINE;
 
   const evTop = TOP;
   const evBase = evTop + HEAD + 10; // the line the event dots hang from
@@ -466,19 +474,19 @@ export default function TimelineView() {
   // With a sheet open there is room to scroll anything up above it.
   const totalH = Math.max(h, (lanes.written ? wrEnd : wrTop - GAP) + 10) + (focus ? Math.round(h * 0.55) : 0);
   const W = Math.max(400, w);
-  const barH = Math.min(18, rh - 4);
+  const barH = Math.min(18 * sc, rh - 4);
 
   const section = (key: keyof typeof SECTIONS, y0: number, y1: number, sub: string = SECTIONS[key].sub, short = '') => {
     const s = SECTIONS[key];
     // Where the line would run past the panel, a shorter one (or none).
-    const room = W - 12 - 28 - textWidth(s.title, 13, 700) - 10;
-    if (textWidth(sub, 13, 500) > room) sub = textWidth(short, 13, 500) <= room ? short : '';
+    const room = W - 12 - 28 - textWidth(s.title, 13 * sc, 700) - 10;
+    if (textWidth(sub, 13 * sc, 500) > room) sub = textWidth(short, 13 * sc, 500) <= room ? short : '';
     return (
       <g key={`sec-${key}`} pointerEvents="none">
         <rect x={6} y={y0} width={W - 12} height={y1 - y0} rx={12} fill="var(--panel-solid)" fillOpacity={0.5} stroke={s.color} strokeOpacity={0.4} />
         <path d={topRounded(6.5, y0 + 0.5, W - 13, HEAD, 11.5)} fill={s.color} fillOpacity={0.14} />
         <line x1={6.5} x2={W - 6.5} y1={y0 + HEAD} y2={y0 + HEAD} stroke={s.color} strokeOpacity={0.35} />
-        <text x={20} y={y0 + 19} fontSize={13} style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3, strokeOpacity: 0.6 }}>
+        <text x={20} y={y0 + HEAD * 0.68} fontSize={13 * sc} style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3, strokeOpacity: 0.6 }}>
           <tspan fontWeight={700} fill={s.color}>{s.title}</tspan>
           <tspan dx={10} fontWeight={500} fill="var(--ink-3)">{sub}</tspan>
         </text>
@@ -491,14 +499,33 @@ export default function TimelineView() {
   // The period in view (the one nearest the middle), and the ones either side of it.
   const c = x.invert(W / 2), seen = x.invert(W) - x.invert(0);
   const whole = seen > 1500;
-  const near = BANDS.reduce((best, e) => {
-    const d = c < e.range[0] ? e.range[0] - c : c > e.range[1] ? c - e.range[1] : 0;
-    return d < best.d ? { e, d } : best;
-  }, { e: BANDS[0], d: Infinity }).e;
-  const prev = [...BANDS].reverse().find((e) => mid(e.range) < c - 3);
-  const next = BANDS.find((e) => mid(e.range) > c + 3);
+  // A period chosen (by its button or the steps) stays the one named while it fills the left half of the
+  // view, since its view leaves room on the right for names; otherwise it's the one nearest the middle.
+  const chosen = BANDS.find((e) => e.id === chosenEra.current);
+  const lHalf = [x.invert(W * 0.1), x.invert(W * 0.5)];
+  const near =
+    chosen && chosen.range[0] <= lHalf[1] && chosen.range[1] >= lHalf[0]
+      ? chosen
+      : BANDS.reduce((best, e) => {
+          const d = c < e.range[0] ? e.range[0] - c : c > e.range[1] ? c - e.range[1] : 0;
+          return d < best.d ? { e, d } : best;
+        }, { e: BANDS[0], d: Infinity }).e;
+  const at = BANDS.indexOf(near);
+  const prev = whole ? undefined : BANDS[at - 1];
+  const next = whole ? undefined : BANDS[at + 1];
+  /** A period's view, wide enough on the right that the names of its last events fit on the screen. */
+  const eraFit = (r: [number, number]): [number, number] => {
+    let [a, b] = eraView(r);
+    for (const e of dated) {
+      if (e.year! < r[0] || e.year! > r[1] + 1) continue;
+      const f = Math.min(0.7, (textWidth(e.title, EV_FONT, 700) + R + 24) / W);
+      b = Math.max(b, a + (e.year! - a) / (1 - f));
+    }
+    return [a, b];
+  };
   const goEra = (r: [number, number]) => {
-    const [a, b] = eraView(r);
+    chosenEra.current = BANDS.find((e) => e.range === r)?.id ?? null;
+    const [a, b] = eraFit(r);
     zoomTo(a, b, (W - 2 * PAD_L) / W);
     setMenu(null);
   };
@@ -511,7 +538,7 @@ export default function TimelineView() {
     const on = activeBook === b.id;
     const dim = activeBook && !on;
     const label = b.name;
-    const fits = x1 - x0 > textWidth(label, 10.5, 600) + 14;
+    const fits = x1 - x0 > textWidth(label, 10.5 * sc, 600) + 14;
     return (
       <g
         key={`${kind}-${b.id}`}
@@ -538,9 +565,9 @@ export default function TimelineView() {
           strokeWidth={on ? 1.4 : 1.2}
         />
         {fits ? (
-          <text x={x0 + 8} y={barH / 2 + 3.8} fontSize={10.5} fontWeight={600} fill={kind === 'span' ? 'var(--ink)' : '#fff'}>{label}</text>
+          <text x={x0 + 8} y={barH / 2 + 3.8 * sc} fontSize={10.5 * sc} fontWeight={600} fill={kind === 'span' ? 'var(--ink)' : '#fff'}>{label}</text>
         ) : on ? (
-          <text x={x1 + 6 + textWidth(label, 11, 600) > w - 6 ? x0 - 6 : x1 + 6} textAnchor={x1 + 6 + textWidth(label, 11, 600) > w - 6 ? 'end' : 'start'} y={barH / 2 + 3.8} fontSize={11} fontWeight={600} fill="var(--ink)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3 }}>{label}</text>
+          <text x={x1 + 6 + textWidth(label, 11 * sc, 600) > w - 6 ? x0 - 6 : x1 + 6} textAnchor={x1 + 6 + textWidth(label, 11 * sc, 600) > w - 6 ? 'end' : 'start'} y={barH / 2 + 3.8 * sc} fontSize={11 * sc} fontWeight={600} fill="var(--ink)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3 }}>{label}</text>
         ) : null}
         <title>{`${b.name} — ${kind === 'span' ? 'describes' : 'written'} ${formatYear(range[0])}${range[0] !== range[1] ? ' – ' + formatYear(range[1]) : ''}`}</title>
       </g>
@@ -564,7 +591,7 @@ export default function TimelineView() {
         <g pointerEvents="none">
           <path d={`M${a0},${ya} C${a0},${my} ${b0},${my} ${b0},${yb} L${b1},${yb} C${b1},${my} ${a1},${my} ${a1},${ya} Z`} fill={GENRE_COLORS[b.genre]} opacity={0.16} />
           {gap > 0 && (
-            <text x={(a1 + b0) / 2} y={my} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="var(--ink-2)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 4 }}>
+            <text x={(a1 + b0) / 2} y={my} textAnchor="middle" fontSize={11.5 * sc} fontWeight={600} fill="var(--ink-2)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 4 }}>
               written ~{gap} years after the events
             </text>
           )}
@@ -615,7 +642,7 @@ export default function TimelineView() {
               const row = evRows[i];
               const on = focus?.kind === 'event' && focus.id === e.id;
               const tw = textWidth(e.title, EV_FONT, on ? 700 : 500);
-              const tx = evLeft[i] ? -10 - tw : 10;
+              const tx = evLeft[i] ? -R - 5 - tw : R + 5;
               if (px + Math.min(tx, -8) > w + 4 || px + Math.max(tx + tw, 8) < -4) return null;
               const pdim = personEvents && !personEvents.has(e.id);
               const color = ERA_BY_ID[e.era].color;
@@ -623,11 +650,23 @@ export default function TimelineView() {
               return (
                 <g key={e.id} transform={`translate(${px},${evBase})`} style={{ cursor: 'pointer' }} opacity={pdim ? 0.25 : 1} onClick={() => peek({ kind: 'event', id: e.id })}>
                   <g data-key={`event-${e.id}`} style={{ transform: `translateY(${dy}px)`, transition: SLIDE }}>
-                    <circle r={on ? 7 : 5} fill={color} stroke={on ? 'var(--ink)' : 'var(--bg)'} strokeWidth={2} />
+                    <circle r={on ? R + 2 : R} fill={color} stroke={on ? 'var(--ink)' : 'var(--bg)'} strokeWidth={2} />
+                    {icons && EVENT_ICONS[e.id] && (
+                      <path
+                        d={EVENT_ICONS[e.id]}
+                        transform={`scale(${(R * 1.3) / 24}) translate(-12,-12)`}
+                        fill="none"
+                        stroke="#fff"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        pointerEvents="none"
+                      />
+                    )}
                     {row >= 0 && (
                       <>
-                        <rect x={tx - 3} y={-8} width={tw + 6} height={16} rx={4} fill="var(--bg)" opacity={0.85} />
-                        <text x={tx} y={4} fontSize={EV_FONT} fontWeight={on ? 700 : 500} fill="var(--ink)">
+                        <rect x={tx - 3} y={-8 * sc} width={tw + 6} height={16 * sc} rx={4} fill="var(--bg)" opacity={0.85} />
+                        <text x={tx} y={4 * sc} fontSize={EV_FONT} fontWeight={on ? 700 : 500} fill="var(--ink)">
                           {e.title}
                         </text>
                       </>
@@ -657,23 +696,23 @@ export default function TimelineView() {
           return bands.map((e) => {
             const a = x(e.range[0]), b = x(e.range[1]);
             if (b < 0 || a > w) return null;
-            const tw = textWidth(e.name, 11.5, 600);
+            const tw = textWidth(e.name, 11.5 * sc, 600);
             const lx = Math.min(Math.max(a, 0) + 6, b - tw - 6);
             const show = lx >= Math.max(a, 0) + 2 - 0.5 && lx > lastEnd + 8 && lx + tw < w;
             if (show) lastEnd = lx + tw;
             return (
               <g key={e.id}>
                 <rect x={a} y={0} width={Math.max(1, b - a)} height={RULER} fill={e.color} opacity={0.07} />
-                <rect x={a} y={20} width={Math.max(1, b - a)} height={3} fill={e.color} opacity={0.8} />
-                {show && <text x={lx} y={14} fontSize={11.5} fontWeight={600} fill={e.color}>{e.name}</text>}
+                <rect x={a} y={RULER * 0.43} width={Math.max(1, b - a)} height={3} fill={e.color} opacity={0.8} />
+                {show && <text x={lx} y={RULER * 0.3} fontSize={11.5 * sc} fontWeight={600} fill={e.color}>{e.name}</text>}
               </g>
             );
           });
         })()}
         {ticks.map((y) => (
           <g key={y} transform={`translate(${x(y)},0)`}>
-            <line y1={26} y2={RULER} stroke="var(--line)" />
-            <text y={38} dx={4} fontSize={11} fill="var(--ink-3)">{formatYear(y)}</text>
+            <line y1={RULER * 0.56} y2={RULER} stroke="var(--line)" />
+            <text y={RULER * 0.83} dx={4} fontSize={11 * sc} fill="var(--ink-3)">{formatYear(y)}</text>
           </g>
         ))}
         <line x1={0} x2={W} y1={RULER - 0.5} y2={RULER - 0.5} stroke="var(--line)" />
@@ -728,6 +767,14 @@ export default function TimelineView() {
                   </span>
                 </label>
               ))}
+              <label className="tl-opt tl-opt-pics">
+                <input type="checkbox" checked={icons} onChange={() => setIcons((v) => !v)} />
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={EVENT_ICONS.exodus} /></svg>
+                <span>
+                  <b>Event pictures</b>
+                  <small>a small drawing for each event</small>
+                </span>
+              </label>
               <div className={`tl-menu-row ${lanes.written ? '' : 'off'}`}>
                 <span>Writing dates</span>
                 <div className="seg" role="group" aria-label="Dating">

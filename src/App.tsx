@@ -298,7 +298,7 @@ export function App() {
           <span className="bump" aria-hidden />
         </nav>
         <main className="main">
-          <Corners away={chromeHidden && view === 'read'} peeking={peeking} resolved={resolved} switchTheme={switchTheme} onSearch={() => setSearching(true)} />
+          <Corners view={view} away={chromeHidden && view === 'read'} peeking={peeking} resolved={resolved} switchTheme={switchTheme} onSearch={() => setSearching(true)} />
           <AnimatePresence mode="wait">
             <motion.div
               key={view}
@@ -338,9 +338,15 @@ const TEXT_SCALES = [0.92, 1, 1.1, 1.22, 1.36];
  * The corner buttons over the page: light / dark and text size top left, search top right. They step
  * aside with the reader's header.
  */
-function Corners({ away, peeking, resolved, switchTheme, onSearch }: { away: boolean; peeking: boolean; resolved: 'light' | 'dark'; switchTheme: (t: 'light' | 'dark') => void; onSearch: () => void }) {
+function Corners({ away, peeking, resolved, switchTheme, onSearch, view }: { view: string; away: boolean; peeking: boolean; resolved: 'light' | 'dark'; switchTheme: (t: 'light' | 'dark') => void; onSearch: () => void }) {
   const textSize = useStore((s) => s.textSize);
-  const setTextSize = useStore((s) => s.setTextSize);
+  const setReadSize = useStore((s) => s.setTextSize);
+  // The timeline keeps a text size of its own, so its names can be made larger without changing the reading text.
+  const tlTextSize = useStore((s) => s.tlTextSize);
+  const setTlTextSize = useStore((s) => s.setTlTextSize);
+  const onTimeline = view === 'timeline';
+  const size = onTimeline ? tlTextSize : textSize;
+  const setSize = onTimeline ? setTlTextSize : setReadSize;
   useEffect(() => {
     document.documentElement.style.setProperty('--ts', String(TEXT_SCALES[textSize] ?? 1));
   }, [textSize]);
@@ -367,9 +373,9 @@ function Corners({ away, peeking, resolved, switchTheme, onSearch }: { away: boo
       </button>
       <button
         className="theme-fab size-fab"
-        title={`Text size ${textSize + 1} of 5`}
-        aria-label={`Text size ${textSize + 1} of 5: make it ${textSize === 4 ? 'smallest' : 'larger'}`}
-        onClick={() => setTextSize((textSize + 1) % 5)}
+        title={`${onTimeline ? 'Timeline text' : 'Text'} size ${size + 1} of 5`}
+        aria-label={`${onTimeline ? 'Timeline text' : 'Text'} size ${size + 1} of 5: make it ${size === 4 ? 'smallest' : 'larger'}`}
+        onClick={() => setSize((size + 1) % 5)}
       >
         <IconTextSize />
       </button>

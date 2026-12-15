@@ -53,6 +53,9 @@ interface State {
   /** Reading text size, 0 (smallest) to 4; 2 is the default. */
   textSize: number;
   setTextSize: (n: number) => void;
+  /** The timeline's own text size, 0 (smallest) to 4 (see TL_SCALES); 1 is the default. */
+  tlTextSize: number;
+  setTlTextSize: (n: number) => void;
   selectVerse: (v: number | null) => void;
   toggleCommentary: (id: string) => void;
   peek: (f: Focus | null) => void;
@@ -60,6 +63,9 @@ interface State {
   showIn: (view: View, f: Focus) => void;
   setTopic: (id: string | null) => void;
 }
+
+/** How much the timeline's names are scaled at each of its text sizes. */
+export const TL_SCALES = [0.85, 1, 1.15, 1.3, 1.5];
 
 export const useStore = create<State>()(
   persist(
@@ -74,6 +80,8 @@ export const useStore = create<State>()(
       selectedVerse: null,
       textSize: 2,
       setTextSize: (textSize) => set({ textSize }),
+      tlTextSize: 1,
+      setTlTextSize: (tlTextSize) => set({ tlTextSize }),
       commentaries: ['matthew-henry', 'adam-clarke', 'scofield', 'catena', 'tyndale'],
       focus: null,
       topic: null,
@@ -117,6 +125,7 @@ export const useStore = create<State>()(
         compareWith: s.compareWith,
         theme: s.theme,
         textSize: s.textSize,
+        tlTextSize: s.tlTextSize,
         book: s.book,
         chapter: s.chapter,
         commentaries: s.commentaries,

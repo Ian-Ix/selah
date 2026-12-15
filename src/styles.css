@@ -1117,3 +1117,22 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
 .note-typing .reader.split .page::before { height: calc(var(--safe-t) + 8px); }
 .note-typing .reader.split.stack .side { flex-basis: max(var(--split, 45%), 50%); max-height: calc(100% - var(--safe-t) - 100px); }
 .note-typing body:has(.reader.split) .corners { opacity: 0; pointer-events: none; }
+/* The Show menu's picture option shows a sample picture in place of a colour dot. */
+.tl-opt-pics svg { flex: none; width: 22px; height: 22px; padding: 3px; border-radius: 50%; background: var(--gold); fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* A phone on its side: the People header keeps to
+   two rows, title, search and layout across the top and the filters in one sideways-scrolling row,
+   so the graph keeps the height. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vhead.people-head { gap: 8px; padding: calc(12px + var(--safe-t)) 60px 16px 100px !important; flex-wrap: wrap; }
+  .people-head h1 { flex: 0 0 auto; padding: 0; text-align: left; font-size: 28px; line-height: 38px; margin: 0 4px 0 0; }
+  .people-find { flex: 1 1 130px; min-width: 120px; max-width: 260px; }
+  .people-find .search { width: 100%; height: 38px; }
+  .people-head .seg { flex: 0 0 auto; }
+  .people-head .seg button { flex: none; padding: 5px 10px; white-space: nowrap; }
+  .people-head .chip-row { margin: 0; padding: 0; }
+  .people-head .chip-row { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .people-head .chip-row::-webkit-scrollbar { display: none; }
+  .people-head .chip-row .chip { flex: none; }
+  .people-head .sub { display: none; }
+}
