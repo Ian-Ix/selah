@@ -131,6 +131,8 @@ export default function TimelineView() {
     }
   });
   const [menu, setMenu] = useState<'era' | 'show' | null>(null);
+  /** The book bar last tapped, so opening it shows that bar (its narrated period or its writing). */
+  const tapped = useRef<{ id: string; kind: 'span' | 'written' } | null>(null);
   useEffect(() => localStorage.setItem(LANES_KEY, JSON.stringify(lanes)), [lanes]);
   useEffect(() => localStorage.setItem(MODE_KEY, mode), [mode]);
   const focus = useStore((s) => s.focus);
@@ -381,11 +383,13 @@ export default function TimelineView() {
       key = `event-${e.id}`;
     } else if (focus.kind === 'book') {
       const b = BOOK_BY_ID[focus.id];
-      const span = lanes.span && b.span;
-      if (!lanes.written && !span) setLanes((l: typeof lanes) => ({ ...l, written: true }));
-      const r: [number, number] = span && lanes.written ? [Math.min(b.span![0], b[mode][0]), Math.max(b.span![1], b[mode][1])] : span ? b.span! : b[mode];
+      // The bar that was tapped; opened from elsewhere, its writing (or its narrated period if only that is shown).
+      const kind = tapped.current?.id === b.id ? tapped.current.kind : lanes.span && b.span && !lanes.written ? 'span' : 'written';
+      tapped.current = null;
+      if (kind === 'written' && !lanes.written) setLanes((l: typeof lanes) => ({ ...l, written: true }));
+      const r: [number, number] = kind === 'span' ? b.span! : b[mode];
       zoomTo(r[0] - 20, r[1] + 20, 1.3, area.left, area.right);
-      key = lanes.written || !span ? `written-${b.id}` : `span-${b.id}`;
+      key = `${kind}-${b.id}`;
     } else if (focus.kind === 'person') {
       const era = ERA_BY_ID[PERSON_BY_ID[focus.id].era];
       if (era.range) zoomTo(era.range[0], era.range[1], 1.6, area.left, area.right);
@@ -516,7 +520,10 @@ export default function TimelineView() {
         opacity={dim ? 0.28 : 1}
         onMouseEnter={() => setHoverBook(b.id)}
         onMouseLeave={() => setHoverBook(null)}
-        onClick={() => peek({ kind: 'book', id: b.id })}
+        onClick={() => {
+          tapped.current = { id: b.id, kind };
+          peek({ kind: 'book', id: b.id });
+        }}
       >
         {/* Narrated periods are tinted outlines, writing dates solid bars, so the two never look alike. */}
         <rect
