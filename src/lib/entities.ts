@@ -1,4 +1,4 @@
-import { EVENTS } from '../data/events';
+import { ALL_EVENTS as EVENTS } from '../data/events';
 import { PEOPLE, PERSON_BY_ID, RELATIONS, REL_COLORS, REL_TYPES, relLabel, type RelCategory } from '../data/people';
 import { PLACE_BY_ID } from '../data/places';
 import { ERA_BY_ID } from '../data/eras';

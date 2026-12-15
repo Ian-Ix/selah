@@ -1,4 +1,5 @@
 import type { EraId } from './eras';
+import { HISTORY_EVENTS } from './historyEvents';
 
 export interface BibleEvent {
   id: string;
@@ -9,8 +10,15 @@ export interface BibleEvent {
   era: EraId;
   place?: string;
   people: string[];
-  ref: string;
+  /** The passage that tells it. Events from outside the Bible have none. */
+  ref?: string;
   summary: string;
+  /** An event from outside the Bible (shown on the timeline with "Beyond the Bible"). */
+  extra?: true;
+  /** Where an event from outside the Bible is known from. */
+  source?: string;
+  /** Passages tied to an event from outside the Bible, each with how. */
+  scripture?: { ref: string; note: string }[];
 }
 
 export const EVENTS: BibleEvent[] = [
@@ -75,8 +83,9 @@ export const EVENTS: BibleEvent[] = [
   { id: 'ephesus', title: 'Paul in Ephesus', year: 53, era: 'church', place: 'ephesus', people: ['paul', 'priscilla', 'aquila'], ref: 'ACT 19:8-10', summary: 'Two years of teaching spread the word throughout Asia.' },
   { id: 'shipwreck', title: 'Shipwreck on Malta', year: 59, era: 'church', place: 'malta', people: ['paul', 'luke'], ref: 'ACT 27:39-44', summary: 'All 276 aboard reach shore safely.' },
   { id: 'rome', title: 'Paul in Rome', year: 60, era: 'church', place: 'rome', people: ['paul'], ref: 'ACT 28:16-31', summary: 'Two years under house arrest, preaching boldly and without hindrance.' },
-  { id: 'temple-destroyed', title: 'Temple destroyed', year: 70, dateNote: 'Historical anchor (Josephus); foretold in the Gospels', era: 'church', place: 'jerusalem', people: [], ref: 'MAT 24:1-2', summary: 'Roman legions under Titus destroy the second temple.' },
   { id: 'patmos', title: 'Revelation on Patmos', year: 95, dateNote: 'Or c. AD 68', era: 'church', place: 'patmos', people: ['john-apostle'], ref: 'REV 1:9-11', summary: 'John is commanded to write what he sees to seven churches.' },
 ];
 
-export const EVENT_BY_ID: Record<string, BibleEvent> = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
+/** The Bible's events and the history around them. */
+export const ALL_EVENTS: BibleEvent[] = [...EVENTS, ...HISTORY_EVENTS];
+export const EVENT_BY_ID: Record<string, BibleEvent> = Object.fromEntries(ALL_EVENTS.map((e) => [e.id, e]));

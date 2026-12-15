@@ -5,7 +5,7 @@ import { TOPICS, TOPIC_BY_ID, type Topic, type TopicCategory } from '../data/top
 import { LEXICON } from '../data/lexicon';
 import { PEOPLE } from '../data/people';
 import { PLACES } from '../data/places';
-import { EVENTS } from '../data/events';
+import { ALL_EVENTS as EVENTS } from '../data/events';
 import { formatRef, parseRef } from '../lib/refs';
 import { Excerpt } from '../components/Excerpt';
 import { Peek } from '../components/Peek';

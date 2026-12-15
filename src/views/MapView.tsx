@@ -98,7 +98,8 @@ export default function MapView() {
 
   // If an event or person was focused, adopt its era.
   useEffect(() => {
-    if (focus?.kind === 'event') chooseEra(EVENT_BY_ID[focus.id].era);
+    // (History beyond the Bible has no period of its own on the map: show every place.)
+    if (focus?.kind === 'event') chooseEra(EVENT_BY_ID[focus.id].extra ? 'all' : EVENT_BY_ID[focus.id].era);
     if (focus?.kind === 'person') chooseEra(PERSON_BY_ID[focus.id].era);
   }, [focus, chooseEra]);
 

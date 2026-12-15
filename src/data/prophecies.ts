@@ -27,6 +27,8 @@ export interface Prophecy {
   statusNote: string;
   /** Where readers do not agree: the views, and why it is in tension. */
   tension?: string;
+  /** Events beyond the Bible (history events) that scholarship relates to it, as fulfilment or claimed fulfilment. */
+  events?: string[];
 }
 
 export const STATUS_LABEL: Record<ProphecyStatus, string> = {
@@ -114,6 +116,7 @@ export const PROPHECIES: Prophecy[] = [
     summary: 'Jacob blesses Judah: the scepter will not depart from him “until Shiloh comes” (or “until he comes to whom it belongs”), and the nations will obey him.',
     statusNote: 'Kingship came to Judah with David, and the New Testament calls Jesus, from the tribe of Judah, “the Lion of the tribe of Judah.”',
     tension: 'The key Hebrew phrase is obscure; it can be read as a name (“Shiloh”), as “to whom it belongs,” or as “tribute to him.” Ancient Jewish Targums read it as the Messiah, as did Christian writers, but many scholars take it as a poem from David’s time looking back on Judah’s rise. Christians have also argued that Judah lost its scepter only after the Messiah came, but that depends on how “scepter” is read, since Judah had no king from 586 BC.',
+    events: ['herod-king', 'judea-province'],
   },
   {
     id: 'star-jacob',
@@ -521,6 +524,7 @@ export const PROPHECIES: Prophecy[] = [
     summary: 'Daniel sees a two-horned ram trampled by a goat with one great horn, which is broken and replaced by four. Gabriel explains: the ram is the kings of Media and Persia, the goat the king of Greece.',
     statusNote: 'Alexander the Great overthrew the Persian empire (334–331 BC), died young in 323 BC, and his empire was divided among his generals, with four main kingdoms emerging.',
     tension: 'The match is close and agreed; the question is when it was written. Traditional readers date Daniel to the 6th century BC, which makes this prediction; most critical scholars date the visions to about 165 BC, when these events were history.',
+    events: ['alexander', 'diadochi'],
   },
   {
     id: 'babylon-desolate',
@@ -562,6 +566,7 @@ export const PROPHECIES: Prophecy[] = [
     summary: 'After four kingdoms of gold, silver, bronze and iron, the God of heaven will set up a kingdom that will never be destroyed.',
     statusNote: 'Jesus announces that “the kingdom of God has come near,” and Christians see the stone as God’s kingdom growing from small beginnings.',
     tension: 'The traditional view counts Babylon, Medo-Persia, Greece and Rome, with God’s kingdom arriving in Rome’s day. Most critical scholars count Babylon, Media, Persia and Greece, and date the book to the 160s BC, so that the kingdom was expected after the Greek rule of Antiochus IV.',
+    events: ['pompey'],
   },
   {
     id: 'son-of-man',
@@ -583,6 +588,7 @@ export const PROPHECIES: Prophecy[] = [
     summary: 'Gabriel tells Daniel seventy “sevens” are decreed to end sin and bring everlasting righteousness; an anointed one will be cut off, and the city and sanctuary destroyed.',
     statusNote: 'Interpretations differ too widely for any count to be agreed.',
     tension: 'Traditional Christian readings count about 490 years from a decree to rebuild Jerusalem to Jesus’ ministry and death (the anointed one “cut off”), with the destruction of AD 70 following. Dispensational readings place a gap before the last “week,” still in the future. Most critical scholars read the anointed one as the high priest Onias III, killed in 171 BC, and the last week as Antiochus IV’s persecution (167–164 BC). Each view starts its count at a different decree.',
+    events: ['antiochus-temple', 'temple-destroyed'],
   },
   {
     id: 'abomination',
@@ -593,6 +599,7 @@ export const PROPHECIES: Prophecy[] = [
     summary: 'Forces of a northern king will profane the temple, abolish the daily sacrifice, and set up “the abomination that causes desolation.”',
     statusNote: 'In 167 BC Antiochus IV set up a pagan altar in the temple (1 Maccabees 1:54 uses Daniel’s phrase). Jesus still speaks of it as coming, pointing to Jerusalem’s fall in AD 70 and, many believe, beyond.',
     tension: 'Readers agree that Antiochus fits Daniel 11 closely; they differ on whether Daniel was looking ahead or recording recent events (most scholars date the chapter to about 165 BC because it is detailed up to then and less accurate about Antiochus’s death). Jesus’ use of the phrase opens the question of a further fulfillment, in AD 70, at the end of the age, or both.',
+    events: ['antiochus-temple', 'temple-destroyed'],
   },
   {
     id: 'resurrection-daniel',
@@ -799,6 +806,7 @@ export const PROPHECIES: Prophecy[] = [
     summary: 'Jesus says of the temple that not one stone will be left on another, and weeps that enemies will surround Jerusalem.',
     statusNote: 'Roman forces under Titus besieged Jerusalem and destroyed the temple in AD 70, as recorded by Josephus.',
     tension: 'Scholars who date the Gospels after AD 70 often see the details as shaped by the event; others note that Mark is commonly dated before or around it and that Jesus’ warning fits other prophets’ warnings against the temple. Readers also differ over how much of the rest of Matthew 24 (“this generation will not pass away”) refers to AD 70 and how much to the end of the age.',
+    events: ['jewish-war', 'temple-destroyed'],
   },
   {
     id: 'spirit-promised',
@@ -818,6 +826,7 @@ export const PROPHECIES: Prophecy[] = [
     related: ['2PE 1:14'],
     summary: 'Jesus tells Peter that when he is old he will stretch out his hands and be led where he does not want to go, signifying the death by which he would glorify God.',
     statusNote: 'The New Testament does not record Peter’s death; early Christian writers (1 Clement, Tertullian, Eusebius) say he was martyred in Rome under Nero, by crucifixion, in the 60s AD.',
+    events: ['peter-paul-martyred'],
   },
   {
     id: 'agabus',
@@ -859,6 +868,64 @@ export const PROPHECIES: Prophecy[] = [
     summary: 'After the full number of the Gentiles has come in, “all Israel will be saved,” as it is written: the deliverer will come from Zion.',
     statusNote: 'Paul writes of it as still future; it is generally held as awaited.',
     tension: 'Many interpreters read “Israel” as the Jewish people, expecting a large turning to Christ before the end. Others read it as the whole people of God, Jews and Gentiles together, or as the full number of believing Jews through history.',
+  },
+  {
+    id: 'kings-north-south',
+    title: 'The kings of the north and the south',
+    status: 'debated',
+    prophecy: ['DAN 11:2-4', 'DAN 11:5-20', 'DAN 11:21-35'],
+    fulfillment: [],
+    related: ['DAN 8:23-25'],
+    summary: 'An angel shows Daniel four Persian kings, a mighty Greek king whose kingdom is broken to the four winds, and then generations of war between a king of the north and a king of the south, ending with a contemptible king who persecutes the faithful and profanes the sanctuary.',
+    statusNote: 'Readers of every school match the chapter, in close detail, to Alexander, the wars of the Seleucid kings of Syria (north) and the Ptolemies of Egypt (south), and Antiochus IV Epiphanes (from 11:21).',
+    tension: 'The detail is the question. Traditional readers take it as prophecy given in the 6th century BC. Most critical scholars, following the pagan critic Porphyry (3rd century AD), date the chapter to about 165 BC: it is accurate to Antiochus’s persecution, but verses 40-45 do not match how he died (in Persia, in 164 BC). Traditional readers often take the last part of the chapter, as Jerome did, of a later Antichrist, with Antiochus as his forerunner.',
+    events: ['alexander', 'diadochi', 'panium', 'antiochus-temple', 'maccabean-revolt'],
+  },
+  {
+    id: 'sanctuary-restored',
+    title: '2,300 evenings and mornings',
+    status: 'debated',
+    prophecy: ['DAN 8:13-14'],
+    fulfillment: [],
+    related: ['DAN 8:9-12', 'JHN 10:22-23'],
+    summary: 'A holy one asks how long the regular offering will be halted and the sanctuary trampled. The answer: “For 2,300 evenings and mornings. Then the sanctuary shall be restored.”',
+    statusNote: 'Most readers see the defiling of the temple by Antiochus IV (167 BC) and its cleansing by Judas Maccabeus (164 BC), remembered at Hanukkah.',
+    tension: 'The number is read either as 2,300 days (over six years) or as 1,150 days of morning and evening offerings (just over three years, close to the time the temple was defiled). Some later readers took the days as years and calculated dates far in the future; William Miller’s reading of it led to the expectation of Christ’s return in 1844.',
+    events: ['antiochus-temple', 'hanukkah'],
+  },
+  {
+    id: 'latter-house',
+    title: 'The latter glory of this house',
+    status: 'debated',
+    prophecy: ['HAG 2:6-9'],
+    fulfillment: ['LUK 2:27-32', 'MAL 3:1'],
+    related: ['JHN 2:19-21'],
+    summary: 'To those discouraged by the plain rebuilt temple, Haggai promises that God will shake the nations, “the treasures of all nations shall come in,” and “the latter glory of this house shall be greater than the former.”',
+    statusNote: 'Christians have read this as fulfilled when Christ himself came to the second temple (as rebuilt by Herod), presented there as a child and teaching in its courts.',
+    tension: 'Older translations read “the desire of all nations shall come,” a messianic title; the Hebrew is more likely “the treasures of all nations,” wealth brought to adorn the temple, which some see fulfilled in Herod’s rebuilding. Jewish readers note that the second temple lacked the ark and the visible glory, and some look to a future temple.',
+    events: ['herod-temple'],
+  },
+  {
+    id: 'persecution-foretold',
+    title: 'You will be hated for my name’s sake',
+    status: 'fulfilled',
+    prophecy: ['MAT 10:17-22', 'JHN 15:20', 'MAT 24:9'],
+    fulfillment: ['ACT 4:1-3', 'ACT 7:57-60', 'ACT 12:1-3'],
+    related: ['REV 2:10', '1PE 4:12-16'],
+    summary: 'Jesus warns his followers that they will be handed over to councils, flogged, brought before governors and kings, and put to death for his name.',
+    statusNote: 'Acts records arrests, floggings and the deaths of Stephen and James son of Zebedee; Roman sources record persecutions under Nero (AD 64), Decius (250) and Diocletian (303–311).',
+    events: ['nero-persecution', 'peter-paul-martyred', 'polycarp', 'decius', 'diocletian'],
+  },
+  {
+    id: 'savage-wolves',
+    title: 'Fierce wolves will come in',
+    status: 'fulfilled',
+    prophecy: ['ACT 20:29-30', '2PE 2:1', '1TI 4:1-3'],
+    fulfillment: ['1JN 2:18-19', 'REV 2:6'],
+    related: ['2TI 4:3-4', 'JUD 1:4'],
+    summary: 'Paul warns the Ephesian elders that after his departure fierce wolves will come in among them, and that some of their own will speak twisted things to draw away disciples.',
+    statusNote: 'The later letters already contend with false teachers, and the second century saw the rise of Gnostic teachers and Marcion, answered by writers such as Irenaeus.',
+    events: ['marcion', 'irenaeus'],
   },
   {
     id: 'gospel-nations',

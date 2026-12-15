@@ -8,6 +8,7 @@ import { annotate, type Target } from '../lib/annotate';
 import { isTyping } from '../lib/keys';
 import { parseHumanRef } from '../lib/refs';
 import { EVENTS } from '../data/events';
+import { HISTORY_EVENTS } from '../data/historyEvents';
 import { PERSON_BY_ID } from '../data/people';
 import { usePeopleIndex } from '../data/peopleAll';
 import { GROUP_BY_ID } from '../data/groups';
@@ -386,7 +387,9 @@ function ChapterContext() {
     }
     return { people: [...people], places: [...places], groups: [...groups] };
   }, [data, book, chapter, indexVersion]);
-  const events = EVENTS.filter((e) => e.ref.startsWith(`${book} ${chapter}:`));
+  const events = EVENTS.filter((e) => e.ref?.startsWith(`${book} ${chapter}:`));
+  // History beyond the Bible that this chapter foretells, mentions or bears on.
+  const history = HISTORY_EVENTS.filter((e) => e.scripture?.some((s) => s.ref.startsWith(`${book} ${chapter}:`)));
   return (
     <div>
       {events.length > 0 && (
@@ -398,6 +401,20 @@ function ChapterContext() {
                 <span className="dot" style={{ background: ERA_BY_ID[e.era].color }} />
                 <span>{e.title}</span>
                 <span className="ref">{e.year === null ? 'undated' : formatYear(e.year)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {history.length > 0 && (
+        <>
+          <div className="sec" style={events.length ? undefined : { marginTop: 0 }}>History tied to this chapter</div>
+          <div className="rel-list">
+            {history.map((e) => (
+              <button key={e.id} className="rel" onClick={() => showIn('timeline', { kind: 'event', id: e.id })}>
+                <span className="dot hollow" style={{ borderColor: ERA_BY_ID[e.era].color }} />
+                <span>{e.title}</span>
+                <span className="ref">{formatYear(e.year!)}</span>
               </button>
             ))}
           </div>

@@ -8,6 +8,7 @@ import { groupOnMap, groupPlace } from '../lib/groupMap';
 import { BOOK_BY_ID, GENRE_COLORS, formatRange, formatYear } from '../data/books';
 import { ERA_BY_ID } from '../data/eras';
 import { LEX_BY_ID } from '../data/lexicon';
+import { PROPHECIES, STATUS_COLOR, STATUS_LABEL } from '../data/prophecies';
 import { eventsAtPlace, eventsWithPerson, peopleAtPlace, personTime, placeName, relationsOf } from '../lib/entities';
 import { Excerpt } from './Excerpt';
 import { VerseRef } from './VerseRef';
@@ -197,7 +198,7 @@ function EventBody({ id, view }: { id: string; view: string }) {
       <p className="lead">{e.summary}</p>
       <dl className="facts">
         <dt>When</dt><dd>{e.year === null ? 'Undated (primeval history)' : `c. ${formatYear(e.year)}`}{e.dateNote ? ` — ${e.dateNote}` : ''}</dd>
-        <dt>Period</dt><dd>{ERA_BY_ID[e.era].name}</dd>
+        <dt>Period</dt><dd>{ERA_BY_ID[e.era].name}{e.extra ? ' · beyond the Bible' : ''}</dd>
         {e.place && (<><dt>Where</dt><dd><button className="link-btn" onClick={() => peek({ kind: 'place', id: e.place! })}>{placeName(e.place)}</button></dd></>)}
       </dl>
       {e.people.length > 0 && (
@@ -208,8 +209,48 @@ function EventBody({ id, view }: { id: string; view: string }) {
         </div>
       )}
       <Jump f={{ kind: 'event', id }} except={view} />
-      <div className="sec">The text</div>
-      <div className="ref-card"><Excerpt refStr={e.ref} max={8} /></div>
+      {e.ref && (
+        <>
+          <div className="sec">The text</div>
+          <div className="ref-card"><Excerpt refStr={e.ref} max={8} /></div>
+        </>
+      )}
+      {e.extra && <HistoryLinks id={id} />}
+    </>
+  );
+}
+
+/** For an event from outside the Bible: where it is known from, the prophecies tied to it, and the passages. */
+function HistoryLinks({ id }: { id: string }) {
+  const e = EVENT_BY_ID[id];
+  const proph = PROPHECIES.filter((p) => p.events?.includes(id));
+  return (
+    <>
+      {e.source && <p className="hist-source"><b>Known from</b> {e.source}</p>}
+      {proph.length > 0 && (
+        <>
+          <div className="sec">Prophecy</div>
+          {proph.map((p) => (
+            <div className="hist-proph" key={p.id} style={{ borderColor: STATUS_COLOR[p.status] }}>
+              <div className="hist-proph-head">
+                <span className="proph-status" style={{ background: STATUS_COLOR[p.status] }}>{STATUS_LABEL[p.status]}</span>
+                <b>{p.title}</b>
+              </div>
+              <p>{p.statusNote}</p>
+              {p.tension && <p className="hist-tension"><b>Where readers differ.</b> {p.tension}</p>}
+              <div className="refchips">{p.prophecy.map((r) => <VerseRef key={r} refStr={r} />)}</div>
+            </div>
+          ))}
+        </>
+      )}
+      {e.scripture && e.scripture.length > 0 && (
+        <>
+          <div className="sec">In Scripture</div>
+          {e.scripture.map((s) => (
+            <div className="ref-card" key={s.ref}><Excerpt refStr={s.ref} note={s.note} max={4} /></div>
+          ))}
+        </>
+      )}
     </>
   );
 }

@@ -3,6 +3,9 @@ import { useStore } from '../store';
 import { formatRef, parseRef } from '../lib/refs';
 import { PROPHECIES, PROPHECY_BY_ID, PROPHECY_VERSES, STATUS_COLOR, STATUS_LABEL, type Prophecy, type ProphecyStatus } from '../data/prophecies';
 import { Excerpt } from './Excerpt';
+import { EVENT_BY_ID } from '../data/events';
+import { ERA_BY_ID } from '../data/eras';
+import { formatYear } from '../data/books';
 import { VerseRef } from './VerseRef';
 
 /**
@@ -94,6 +97,7 @@ const FULFILLED_HEAD: Record<ProphecyStatus, string> = {
 
 function ProphecyCard({ p, expanded, onToggle }: { p: Prophecy; expanded: boolean; onToggle?: () => void }) {
   const { book, chapter } = useStore();
+  const showIn = useStore((s) => s.showIn);
   const first = p.prophecy[0] ?? p.fulfillment[0];
   return (
     <article className={`proph-card ${expanded ? 'open' : ''}`}>
@@ -117,6 +121,23 @@ function ProphecyCard({ p, expanded, onToggle }: { p: Prophecy; expanded: boolea
           <Passages title="Foretold" refs={p.prophecy} book={book} chapter={chapter} />
           <Passages title={FULFILLED_HEAD[p.status]} refs={p.fulfillment} book={book} chapter={chapter} />
           {p.related && <Passages title="See also" refs={p.related} book={book} chapter={chapter} chips />}
+          {p.events && p.events.length > 0 && (
+            <div className="proph-passages">
+              <div className="sec">In history</div>
+              <div className="rel-list">
+                {p.events.map((id) => {
+                  const e = EVENT_BY_ID[id];
+                  return (
+                    <button key={id} className="rel" onClick={() => showIn('timeline', { kind: 'event', id })}>
+                      <span className="dot hollow" style={{ borderColor: ERA_BY_ID[e.era].color }} />
+                      <span>{e.title}</span>
+                      <span className="ref">{formatYear(e.year!)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </article>

@@ -6,12 +6,13 @@ import { useStore, TL_SCALES } from '../store';
 import { EVENT_ICONS } from '../data/eventIcons';
 import { BOOKS, BOOK_BY_ID, GENRE_COLORS, formatYear, type Book } from '../data/books';
 import { EVENTS, EVENT_BY_ID } from '../data/events';
-import { ERAS, ERA_BY_ID } from '../data/eras';
+import { HISTORY_EVENTS } from '../data/historyEvents';
+import { ERAS, ERA_BY_ID, EXTRA_ERAS } from '../data/eras';
 import { PERSON_BY_ID } from '../data/people';
 import { Peek } from '../components/Peek';
 import { textWidth } from '../lib/labels';
 
-const DOMAIN: [number, number] = [-2250, 130];
+const DOMAIN: [number, number] = [-2250, 480];
 const PAD_L = 16;
 const MAX_K = 120;
 /** Room kept beyond the first and last thing on the timeline, in pixels. */
@@ -24,11 +25,11 @@ const GAP = 20;
 const LANES_KEY = 'selah.tl.lanes';
 const MODE_KEY = 'selah.tl.mode';
 const VIEW_KEY = 'selah.tl.view';
-/** The periods, in order, with the years between the Testaments as one of them. */
-const BANDS = [
-  ...ERAS.filter((e) => e.range).map((e) => ({ id: e.id, name: e.name, color: e.color, range: e.range! })),
-  { id: 'between', name: 'Between the Testaments', range: [-400, -6] as [number, number], color: '#9a8f7a' },
-].sort((a, b) => a.range[0] - b.range[0]);
+/** The periods, in order, with the years between the Testaments as one of them; with history beyond the
+    Bible shown, the church fathers too. */
+const band = (e: (typeof ERAS)[number]) => ({ id: e.id as string, name: e.name, color: e.color, range: e.range! });
+const BIBLE_BANDS = [...ERAS.filter((e) => e.range), EXTRA_ERAS[0]].map(band).sort((a, b) => a.range[0] - b.range[0]);
+const HISTORY_BANDS = [...BIBLE_BANDS, ...EXTRA_ERAS.slice(1).map(band)];
 /** Shorter names for the period button, where the full one would be cut off on a phone. */
 const SHORT: Record<string, string> = { return: 'Return', between: 'Between Testaments', exodus: 'Exodus & conquest' };
 /** The three sections, each with its own accent so they read apart at a glance. */
@@ -125,11 +126,14 @@ export default function TimelineView() {
   // Events alone to begin with; the other sections are turned on from the Show menu, and remembered.
   const [lanes, setLanes] = useState(() => {
     try {
-      return { events: true, span: false, written: false, ...JSON.parse(localStorage.getItem(LANES_KEY) ?? '{}') };
+      return { events: true, extra: false, span: false, written: false, ...JSON.parse(localStorage.getItem(LANES_KEY) ?? '{}') };
     } catch {
-      return { events: true, span: false, written: false };
+      return { events: true, extra: false, span: false, written: false };
     }
   });
+  // History beyond the Bible: shown with the events when turned on.
+  const extra = lanes.events && lanes.extra;
+  const BANDS = extra ? HISTORY_BANDS : BIBLE_BANDS;
   const [menu, setMenu] = useState<'era' | 'show' | null>(null);
   /** The period last picked from the period button or its steps. */
   const chosenEra = useRef<string | null>(null);
@@ -170,10 +174,11 @@ export default function TimelineView() {
   const [lo, hi] = useMemo(() => {
     const ys: number[] = BANDS.flatMap((e) => e.range);
     if (lanes.events || (!lanes.span && !lanes.written)) EVENTS.forEach((e) => e.year !== null && ys.push(e.year));
+    if (extra) HISTORY_EVENTS.forEach((e) => ys.push(e.year!));
     if (lanes.span) BOOKS.forEach((b) => b.span && ys.push(...b.span));
     if (lanes.written) BOOKS.forEach((b) => ys.push(...b[mode]));
     return [Math.min(...ys), Math.max(...ys)];
-  }, [lanes.events, lanes.span, lanes.written, mode]);
+  }, [lanes.events, lanes.span, lanes.written, mode, extra, BANDS]);
   const kMin = (W: number) => Math.min(MAX_K, (W - 2 * EDGE) / (baseFor(W)(hi) - baseFor(W)(lo)));
   /** Keeps a view within the timeline's ends (and the zoom within its limits). */
   const clampT = (tr: ZoomTransform) => {
@@ -380,7 +385,7 @@ export default function TimelineView() {
     if (focus.kind === 'event') {
       const e = EVENT_BY_ID[focus.id];
       if (e.year === null) return;
-      if (!lanes.events) setLanes((l: typeof lanes) => ({ ...l, events: true }));
+      if (!lanes.events || (e.extra && !lanes.extra)) setLanes((l: typeof lanes) => ({ ...l, events: true, extra: l.extra || !!e.extra }));
       zoomTo(e.year - 60, e.year + 60, 1.6, area.left, area.right);
       key = `event-${e.id}`;
     } else if (focus.kind === 'book') {
@@ -415,7 +420,7 @@ export default function TimelineView() {
     };
   }, [focus?.kind, focus?.id, w]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dated = EVENTS.filter((e) => e.year !== null).sort((a, b) => a.year! - b.year!);
+  const dated = [...EVENTS, ...(extra ? HISTORY_EVENTS : [])].filter((e) => e.year !== null).sort((a, b) => a.year! - b.year!);
   const undated = EVENTS.filter((e) => e.year === null);
   const personEvents = focus?.kind === 'person' ? new Set(dated.filter((e) => e.people.includes(focus.id)).map((e) => e.id)) : null;
 
@@ -423,7 +428,9 @@ export default function TimelineView() {
   // Rows are worked out at the zoom rounded to a step, and without regard to where the view is, so names
   // and bars keep their rows while the timeline moves and change them only at the steps (sliding there).
   const kq = Math.pow(2, Math.round(Math.log2(t.k) * 3) / 3);
-  const xq = (y: number) => base(y) * kq;
+  // Packed as if at the least zoom that rounds to this step, so names that clear each other there still
+  // clear each other at every zoom within it.
+  const xq = (y: number) => base(y) * kq * Math.pow(2, -1 / 6);
   const spanRows = pack(spanBooks, (b) => [xq(b.span![0]), Math.max(xq(b.span![1]), xq(b.span![0]) + 4)]);
   const wrBooks = [...BOOKS].sort((a, b) => a[mode][0] - b[mode][0]);
   const wrRows = pack(wrBooks, (b) => [xq(b[mode][0]), Math.max(xq(b[mode][1]), xq(b[mode][0]) + 4)]);
@@ -634,7 +641,7 @@ export default function TimelineView() {
               const pdim = personEvents && !personEvents.has(e.id);
               return (
                 <g key={e.id} transform={`translate(${px},${evBase})`} pointerEvents="none">
-                  <line y1={0} y2={1} vectorEffect="non-scaling-stroke" stroke={ERA_BY_ID[e.era].color} opacity={pdim ? 0.12 : 0.5} style={{ transform: `scaleY(${EV_ROW0 + row * pitch})`, transition: SLIDE }} />
+                  <line y1={0} y2={1} vectorEffect="non-scaling-stroke" stroke={ERA_BY_ID[e.era].color} opacity={pdim ? 0.12 : 0.5} strokeDasharray={e.extra ? '3 3' : undefined} style={{ transform: `scaleY(${EV_ROW0 + row * pitch})`, transition: SLIDE }} />
                 </g>
               );
             })}
@@ -651,13 +658,18 @@ export default function TimelineView() {
               return (
                 <g key={e.id} transform={`translate(${px},${evBase})`} style={{ cursor: 'pointer' }} opacity={pdim ? 0.25 : 1} onClick={() => peek({ kind: 'event', id: e.id })}>
                   <g data-key={`event-${e.id}`} style={{ transform: `translateY(${dy}px)`, transition: SLIDE }}>
-                    <circle r={on ? R + 2 : R} fill={color} stroke={on ? 'var(--ink)' : 'var(--bg)'} strokeWidth={2} />
+                    {/* History beyond the Bible: an open ring, its picture in the period's colour. */}
+                    {e.extra ? (
+                      <circle r={on ? R + 1 : R - 1} fill="var(--bg)" stroke={on ? 'var(--ink)' : color} strokeWidth={2} />
+                    ) : (
+                      <circle r={on ? R + 2 : R} fill={color} stroke={on ? 'var(--ink)' : 'var(--bg)'} strokeWidth={2} />
+                    )}
                     {EVENT_ICONS[e.id] && (
                       <path
                         d={EVENT_ICONS[e.id]}
                         transform={`scale(${(R * 1.3) / 24}) translate(-12,-12)`}
                         fill="none"
-                        stroke="#fff"
+                        stroke={e.extra ? color : '#fff'}
                         strokeWidth={2.2}
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -667,7 +679,7 @@ export default function TimelineView() {
                     {row >= 0 && (
                       <>
                         <rect x={tx - 3} y={-8 * sc} width={tw + 6} height={16 * sc} rx={4} fill="var(--bg)" opacity={0.85} />
-                        <text x={tx} y={4 * sc} fontSize={EV_FONT} fontWeight={on ? 700 : 500} fill="var(--ink)">
+                        <text x={tx} y={4 * sc} fontSize={EV_FONT} fontWeight={on ? 700 : 500} fill={e.extra ? 'var(--ink-2)' : 'var(--ink)'} fontStyle={e.extra ? 'italic' : undefined}>
                           {e.title}
                         </text>
                       </>
@@ -750,7 +762,7 @@ export default function TimelineView() {
                   <small>{formatYear(e.range[0])} – {formatYear(e.range[1])}</small>
                 </button>
               ))}
-              <button role="menuitem" className={whole ? 'on' : ''} onClick={() => { zoomTo(DOMAIN[0] + 60, DOMAIN[1] - 20, (W - 2 * PAD_L) / W); setMenu(null); }}>
+              <button role="menuitem" className={whole ? 'on' : ''} onClick={() => { zoomTo(lo, hi, (W - 2 * PAD_L) / W); setMenu(null); }}>
                 <i style={{ background: 'var(--ink-3)' }} />
                 <span>Whole timeline</span>
               </button>
@@ -767,7 +779,16 @@ export default function TimelineView() {
                     <small>{SECTIONS[k].sub}</small>
                   </span>
                 </label>
-              ))}
+              )).flatMap((el, i) => (i === 0 && lanes.events ? [el, (
+                <label key="extra" className="tl-opt tl-opt-sub">
+                  <input type="checkbox" checked={lanes.extra} onChange={() => setLanes((l: typeof lanes) => ({ ...l, extra: !l.extra }))} />
+                  <i className="hollow" style={{ borderColor: SECTIONS.events.color }} />
+                  <span>
+                    <b>Beyond the Bible</b>
+                    <small>history between the Testaments and of the early church, to AD 451</small>
+                  </span>
+                </label>
+              )] : [el]))}
               <div className={`tl-menu-row ${lanes.written ? '' : 'off'}`}>
                 <span>Writing dates</span>
                 <div className="seg" role="group" aria-label="Dating">

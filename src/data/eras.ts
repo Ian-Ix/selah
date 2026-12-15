@@ -8,7 +8,9 @@ export type EraId =
   | 'exile'
   | 'return'
   | 'gospels'
-  | 'church';
+  | 'church'
+  | 'between'
+  | 'fathers';
 
 export interface Era {
   id: EraId;
@@ -30,4 +32,10 @@ export const ERAS: Era[] = [
   { id: 'church', name: 'Early church', range: [30, 100], color: '#b0447e' },
 ];
 
-export const ERA_BY_ID = Object.fromEntries(ERAS.map((e) => [e.id, e])) as Record<EraId, Era>;
+/** Periods outside the Bible's own story, for the history events shown with "Beyond the Bible". */
+export const EXTRA_ERAS: Era[] = [
+  { id: 'between', name: 'Between the Testaments', range: [-400, -6], color: '#9a8f7a' },
+  { id: 'fathers', name: 'Church fathers', range: [100, 451], color: '#a0603a' },
+];
+
+export const ERA_BY_ID = Object.fromEntries([...ERAS, ...EXTRA_ERAS].map((e) => [e.id, e])) as Record<EraId, Era>;
