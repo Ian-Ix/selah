@@ -495,9 +495,11 @@ select.select {
    side it runs down the right instead. */
 @media (max-width: 760px) {
   .peek.peek-in-timeline, .peek.peek-in-map { height: 50%; }
+  /* People: shorter still, so the chosen person's relationships have room to be read around them. */
+  .peek.peek-in-people { height: 42%; }
 }
 @media (max-width: 760px) and (orientation: landscape) {
-  .peek.peek-in-timeline, .peek.peek-in-map { top: 60px; bottom: 8px; left: auto; right: 8px; width: min(360px, 52%); height: auto; }
+  .peek.peek-in-timeline, .peek.peek-in-map, .peek.peek-in-people { top: 60px; bottom: 8px; left: auto; right: 8px; width: min(360px, 52%); height: auto; }
 }
 
 /* Book picker */
@@ -707,6 +709,9 @@ select.select {
 /* Names and captions, at screen size over the graph, with a halo so lines behind stay out of the way. */
 .graph text.glabel { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .graph text.glabel.serif { font-family: var(--serif); }
+/* The focus view's names and labels fade in once everyone has moved into place. */
+.graph .focus-labels { animation: focus-in .25s ease-out; }
+@keyframes focus-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* The People header has its own ground, so the graph never shows through its controls. */
 .people-head { background: linear-gradient(var(--bg) calc(100% - 16px), transparent); padding-bottom: 22px !important; }

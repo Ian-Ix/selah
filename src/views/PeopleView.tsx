@@ -11,6 +11,7 @@ import { IconSearch } from '../components/Icons';
 import { EveryoneGraph } from './EveryoneGraph';
 import { usePeopleIndex } from '../data/peopleAll';
 import { LabelPlacer, SERIF, textWidth } from '../lib/labels';
+import { FOCUS_CENTER_NAME, FOCUS_LABEL, FOCUS_LINE, FOCUS_NAME, focusLayout, type FocusLayout } from './people/focusLayout';
 
 interface N extends SimulationNodeDatum { id: string; deg: number; r: number; era: string }
 interface L extends SimulationLinkDatum<N> { i: number; cat: RelCategory; label: string }
@@ -54,6 +55,38 @@ function useLayout() {
     for (let i = 0; i < 420; i++) sim.tick();
     return { nodes, links, byId, sim };
   }, []);
+}
+
+/** The focus view's names, and each relationship's label on its spoke, in the graph's own units. */
+function FocusLabels({ f, byId }: { f: { id: string; lay: FocusLayout; links: L[] }; byId: Record<string, N> }) {
+  const c = byId[f.id];
+  const cx = c.x ?? 0, cy = c.y ?? 0;
+  const other = (l: L) => ((l.source as N).id === f.id ? (l.target as N) : (l.source as N));
+  return (
+    <g className="focus-labels" pointerEvents="none">
+      {[...f.lay.items].map(([id, it]) => {
+        const n = byId[id], x = n.x ?? 0, y = n.y ?? 0;
+        const lx = cx + (x - cx) * it.frac, ly = cy + (y - cy) * it.frac;
+        const ls = f.links.filter((l) => other(l).id === id);
+        return (
+          <g key={id}>
+            <rect x={lx - it.w / 2} y={ly - it.h / 2} width={it.w} height={it.h} rx={6} fill="var(--bg)" fillOpacity={0.92} stroke={REL_COLORS[ls[0].cat]} strokeOpacity={0.6} strokeWidth={0.8} />
+            {ls.map((l, i) => (
+              <text key={l.i} x={lx} y={ly - it.h / 2 + 2 + FOCUS_LINE * i + FOCUS_LABEL * 0.98} textAnchor="middle" fontSize={FOCUS_LABEL} fontWeight={600} fill={`color-mix(in srgb, ${REL_COLORS[l.cat]} 70%, var(--ink))`}>
+                {l.label}
+              </text>
+            ))}
+            <text x={x + it.name.dx} y={y + it.name.dy + FOCUS_NAME * 0.36} textAnchor={it.name.anchor} fontSize={FOCUS_NAME} fontWeight={700} fill="var(--ink)" className="glabel">
+              {shortName(PERSON_BY_ID[id].name)}
+            </text>
+          </g>
+        );
+      })}
+      <text x={cx + f.lay.centerName.dx} y={cy + f.lay.centerName.dy + FOCUS_CENTER_NAME * 0.95} textAnchor="middle" fontSize={FOCUS_CENTER_NAME} fontWeight={700} fill="var(--ink)" className="glabel">
+        {shortName(PERSON_BY_ID[f.id].name)}
+      </text>
+    </g>
+  );
 }
 
 /* ------------------------------------------------------------------ around Jesus */
@@ -182,7 +215,16 @@ export default function PeopleView() {
   const focus = useStore((s) => s.focus);
   const peek = useStore((s) => s.peek);
   const selected = focus?.kind === 'person' ? focus.id : null;
-  const active = hover ?? selected;
+  /** The person shown in the focus view: their relationships laid out around them. */
+  const fid = !everyone && selected && byId[selected] ? selected : null;
+  // In the focus view only the chosen person's relationships count; pointing at others changes nothing.
+  const active = fid ?? hover ?? selected;
+  /** Where everyone was before the focus view moved them, and the zoom, to go back to when it closes. */
+  const homeRef = useRef<Map<string, XY> | null>(null);
+  const prevZoom = useRef<ZoomTransform | null>(null);
+  const [fstate, setFstate] = useState<{ id: string; lay: FocusLayout; links: L[] } | null>(null);
+  /** The focus view's names and labels appear once everyone has arrived. */
+  const [fReady, setFReady] = useState(false);
 
   /** Glides the view to a zoom transform. */
   const glide = (goal: ZoomTransform, ms = 650) => {
@@ -239,17 +281,13 @@ export default function PeopleView() {
     };
   }, []);
 
-  /** Switches layout, moving every person smoothly from one place to the other. */
-  const setMode = (m: Mode) => {
-    if (m === modeRef.current) return;
-    if (m === 'radial') webPos.current = new Map(nodes.map((n) => [n.id, [n.x ?? 0, n.y ?? 0]]));
-    sim.stop();
+  /** Moves everyone smoothly to new places. */
+  const moveTo = (to: Map<string, XY>, ms: number, done?: () => void) => {
     const from = new Map(nodes.map((n) => [n.id, [n.x ?? 0, n.y ?? 0] as XY]));
-    const to = m === 'radial' ? radial.pos : webPos.current!;
     cancelAnimationFrame(anim.current);
     const t0 = performance.now();
     const step = (now: number) => {
-      const p = Math.min(1, (now - t0) / 800);
+      const p = Math.min(1, (now - t0) / ms);
       const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
       for (const n of nodes) {
         const a = from.get(n.id)!, b = to.get(n.id) ?? a;
@@ -258,26 +296,83 @@ export default function PeopleView() {
       }
       force((x) => x + 1);
       if (p < 1) anim.current = requestAnimationFrame(step);
+      else done?.();
     };
     anim.current = requestAnimationFrame(step);
+  };
+
+  /** Switches layout, moving every person smoothly from one place to the other. */
+  const setMode = (m: Mode) => {
+    if (m === modeRef.current) return;
+    if (m === 'radial') webPos.current = homeRef.current ?? new Map(nodes.map((n) => [n.id, [n.x ?? 0, n.y ?? 0]]));
+    sim.stop();
+    const to = m === 'radial' ? radial.pos : webPos.current!;
     modeRef.current = m;
     setModeState(m);
+    // In the focus view the person stays in focus: the layout underneath changes, to return to later.
+    if (homeRef.current) {
+      homeRef.current = new Map(to);
+      prevZoom.current = homeView(m);
+      return;
+    }
+    moveTo(to, 800);
     glide(homeView(m), 800);
   };
 
-  const centerOn = (id: string) => {
-    const n = byId[id];
-    if (!n || !svgRef.current || !zoomRef.current) return;
+  /** The room on screen the focus view can use: under the header, and clear of the person's sheet. */
+  const focusRoom = () => {
     const { width, height } = graphSize();
-    const k = Math.max(t.k, 1.1);
-    // On a phone the person's card covers the lower part: keep them in the room above it.
-    const cy = width > 760 ? (headH() + height) / 2 : Math.max(headH() + 50, (headH() + height * 0.38) / 2);
-    glide(zoomIdentity.translate(width / 2 - (n.x ?? 0) * k - (focus && width > 760 ? 180 : 0), cy - (n.y ?? 0) * k).scale(k));
+    let x0 = 10, y0 = headH() + 8, x1 = width - 10, y1 = height - 10;
+    const pk = document.querySelector<HTMLElement>('.peek.peek-in-people');
+    if (pk) {
+      if (pk.offsetLeft > width * 0.3) x1 = pk.offsetLeft - 10;
+      else y1 = pk.offsetTop - 10;
+    }
+    return { x0, y0, x1, y1 };
   };
 
+  // The focus view: the chosen person, and everyone they are related to around them, zoomed to fit.
   useEffect(() => {
-    if (selected) centerOn(selected);
-  }, [selected]);
+    if (!fid) {
+      setFstate(null);
+      setFReady(false);
+      if (homeRef.current) {
+        moveTo(homeRef.current, 600);
+        if (prevZoom.current) glide(prevZoom.current, 600);
+        homeRef.current = null;
+      }
+      return;
+    }
+    if (!homeRef.current) {
+      sim.stop();
+      homeRef.current = new Map(nodes.map((n) => [n.id, [n.x ?? 0, n.y ?? 0] as XY]));
+      prevZoom.current = svgRef.current ? zoomTransform(svgRef.current) : null;
+    }
+    const home = homeRef.current;
+    const mine = links.filter((l) => cats[l.cat] && ((l.source as N).id === fid || (l.target as N).id === fid));
+    const other = (l: L) => ((l.source as N).id === fid ? (l.target as N) : (l.source as N));
+    const by = new Map<string, L[]>();
+    for (const l of mine) by.set(other(l).id, [...(by.get(other(l).id) ?? []), l]);
+    const [cx, cy] = home.get(fid)!;
+    const room = focusRoom();
+    const W = room.x1 - room.x0, H = room.y1 - room.y0;
+    const lay = focusLayout(
+      { r: byId[fid].r, name: shortName(PERSON_BY_ID[fid].name) },
+      [...by].map(([id, ls]) => {
+        const [x, y] = home.get(id)!;
+        return { id, r: byId[id].r, name: shortName(PERSON_BY_ID[id].name), lines: ls.map((l) => l.label), angle: Math.atan2(y - cy, x - cx) };
+      }),
+      W / H,
+    );
+    const to = new Map(home);
+    for (const [id, it] of lay.items) to.set(id, [cx + it.dx, cy + it.dy]);
+    setFstate({ id: fid, lay, links: mine });
+    setFReady(false);
+    moveTo(to, 700, () => setFReady(true));
+    const b = lay.bounds;
+    const k = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0), 1.4);
+    glide(zoomIdentity.translate((room.x0 + room.x1) / 2 - (cx + (b.x0 + b.x1) / 2) * k, (room.y0 + room.y1) / 2 - (cy + (b.y0 + b.y1) / 2) * k).scale(k), 700);
+  }, [fid, cats, mode, box.w, box.h, box.head]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Dragging a node: in the web the simulation gently follows; around Jesus the node just moves.
   const drag = (id: string) => (e: React.PointerEvent) => {
@@ -286,7 +381,7 @@ export default function PeopleView() {
     const n = byId[id];
     const startX = e.clientX, startY = e.clientY;
     const ox = n.x ?? 0, oy = n.y ?? 0;
-    const free = modeRef.current === 'radial';
+    const free = modeRef.current === 'radial' || !!homeRef.current;
     let moved = false;
     (e.target as Element).setPointerCapture(e.pointerId);
     if (!free) {
@@ -353,7 +448,7 @@ export default function PeopleView() {
   /** A link's path: straight in the web; around Jesus, bowed toward the centre so lines bundle. */
   const linkPath = (s: N, d: N) => {
     const sx = s.x ?? 0, sy = s.y ?? 0, dx = d.x ?? 0, dy = d.y ?? 0;
-    const curved = mode === 'radial' && s.id !== CENTER && d.id !== CENTER;
+    const curved = mode === 'radial' && !fstate && s.id !== CENTER && d.id !== CENTER;
     const cx = curved ? ((sx + dx) / 2) * 0.55 : (sx + dx) / 2;
     const cy = curved ? ((sy + dy) / 2) * 0.55 : (sy + dy) / 2;
     // End at the target's edge, so arrowheads stay visible.
@@ -365,7 +460,7 @@ export default function PeopleView() {
   // Names and captions, drawn at screen size on top of the graph and placed so that none overlaps
   // another or a dot: the most important first, the rest only where there is room.
   const labels = (() => {
-    if (everyone || !box.w) return null;
+    if (everyone || !box.w || fstate) return null;
     const place = new LabelPlacer({ x0: 2, y0: 0, x1: box.w - 2, y1: box.h });
     const out: JSX.Element[] = [];
     const X = (x: number) => t.x + x * t.k, Y = (y: number) => t.y + y * t.k;
@@ -464,7 +559,7 @@ export default function PeopleView() {
                   })}
                 </g>
             )}
-            {links.map((l) => {
+            {(fstate ? fstate.links : links).map((l) => {
               if (!cats[l.cat]) return null;
               const s = l.source as N, d = l.target as N;
               const on = active && (s.id === active || d.id === active);
@@ -490,6 +585,7 @@ export default function PeopleView() {
               const color = ERA_BY_ID[p.era].color;
               const on = neighbors?.has(n.id);
               const dim = neighbors && !on;
+              const gone = !!fstate && !on;
               const isSel = selected === n.id;
               const big = mode === 'radial' && n.id === CENTER;
               const r = big ? n.r + 6 : n.r;
@@ -498,8 +594,8 @@ export default function PeopleView() {
                   key={n.id}
                   data-node
                   transform={`translate(${n.x},${n.y})`}
-                  style={{ cursor: 'pointer', transition: 'opacity .3s' }}
-                  opacity={dim ? 0.15 : 1}
+                  style={{ cursor: 'pointer', transition: 'opacity .3s', pointerEvents: gone ? 'none' : undefined }}
+                  opacity={gone ? 0 : dim ? 0.15 : 1}
                   onPointerEnter={() => setHover(n.id)}
                   onPointerLeave={() => setHover(null)}
                   onPointerDown={drag(n.id)}
@@ -510,12 +606,13 @@ export default function PeopleView() {
                 </g>
               );
             })}
+            {fstate && fReady && <FocusLabels f={fstate} byId={byId} />}
           </g>
           {labels}
         </svg>
       </div>
 
-      {active && <RelationCard id={active} cats={cats} />}
+      {active && !fstate && <RelationCard id={active} cats={cats} />}
 
       <div className={`vhead people-head ${selected ? 'peeking' : ''}`} ref={headRef}>
         <h1>People</h1>
