@@ -91,7 +91,7 @@ export function WordsView() {
         <AnimatePresence mode="wait">
           {sel ? (
             <motion.div key={sel} className="word-detail-inner" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.35 }}>
-              <button className="btn ghost" onClick={() => setSel(null)} style={{ marginLeft: -10, marginBottom: 10 }}><IconChevronL /> All words</button>
+              <button className="btn ghost word-back" onClick={() => setSel(null)}><IconChevronL /> All words</button>
               <WordStudy id={sel} />
             </motion.div>
           ) : (

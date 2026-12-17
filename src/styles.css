@@ -910,7 +910,22 @@ select.select {
 .copyright-note .link-btn { flex: none; font-size: 11.5px; }
 
 /* Headings that start in the top right corner leave room for the theme button. */
-.words-list h1, .topics-title { margin-right: 52px !important; }
+.topics-title { margin-right: 52px !important; }
+/* Word studies and Commentaries: the title sits in the row of corner buttons, after the two on the left. */
+.words-list h1 { margin: -8px 52px 12px 92px !important; line-height: 38px; }
+.word-back { margin: 0 0 10px -10px; }
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
+  /* Upright phone: centred between the corner buttons, as on the other pages. */
+  .words-list h1 { margin: 0 0 12px !important; padding: 0 78px; text-align: center; font-size: 28px; line-height: 34px; }
+  /* An open study's way back sits in the same row, after the corner buttons. */
+  .word-back, .cmv-back { margin: -12px 0 12px 74px; }
+}
+@media (max-width: 760px) and (orientation: landscape) and (max-height: 500px) {
+  /* A phone on its side: the way back also starts after the corner buttons. */
+  .word-back, .cmv-back { margin: -18px 0 12px calc(102px - clamp(18px, 5vw, 64px)); }
+}
+/* Topical research and Notebook: the large title starts just below the corner buttons. */
+@media (min-width: 761px) { .topics-title { margin-top: 28px !important; } }
 @media (hover: hover) { .cmv-item:hover { background: var(--accent-soft); } }
 
 /* Commentary tab open: the whole verse is a tap target. */
