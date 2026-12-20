@@ -113,7 +113,9 @@ export function saveNote(patch: Partial<Note> & { id: string }) {
 export function createNote(book: string, chapter: number, html = ''): Note {
   const now = Date.now();
   const id = typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${now}-${Math.random().toString(36).slice(2)}`;
-  const n: Note = { id, book, chapter, title: '', html, tags: [], created: now, updated: now };
+  // A note begun on a Sunday is most likely taken in church, so it starts tagged as one; the tag can be changed.
+  const tags = new Date(now).getDay() === 0 ? ['Sermon notes'] : [];
+  const n: Note = { id, book, chapter, title: '', html, tags, created: now, updated: now };
   notes = [n, ...notes];
   emit();
   tx('readwrite', (s) => s.put(n)).catch((e) => console.warn('Note not saved', e));
