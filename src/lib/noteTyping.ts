@@ -14,6 +14,10 @@ export function watchNoteTyping() {
   let timer = 0;
   // How far the reader's text moved up when its header went, to put it back after.
   let lifted = 0;
+  // On a touch screen, tapping into a note means a keyboard is coming. Until this time the app
+  // takes the writing layout without waiting to see it, so nothing shows half-moved while it rises.
+  let expectUntil = 0;
+  const touch = window.matchMedia('(pointer: coarse)');
 
   const fit = () => {
     // Safari slides the whole page up to show the caret; with the app fitted there's no need.
@@ -22,9 +26,11 @@ export function watchNoteTyping() {
     root.style.setProperty('--vv-top', `${vv.offsetTop}px`);
   };
 
+  const inNote = () => !!document.activeElement?.closest('.note-editor');
+
   const check = () => {
-    const el = document.activeElement;
-    const next = root.clientHeight - vv.height > 120 && !!el?.closest('.note-editor');
+    const keyboard = root.clientHeight - vv.height > 120;
+    const next = inNote() && (keyboard || performance.now() < expectUntil);
     if (!next && !on) return;
     if (next) fit();
     if (next !== on) {
@@ -41,14 +47,28 @@ export function watchNoteTyping() {
     }
     if (on) showCaret();
   };
+  // Settles on the final size once the keyboard has stopped moving.
   const soon = () => {
     window.clearTimeout(timer);
     timer = window.setTimeout(check, 100);
   };
 
-  vv.addEventListener('resize', soon);
+  vv.addEventListener('resize', () => {
+    // While writing, follow the keyboard as it moves rather than only once it stops.
+    if (on) fit();
+    soon();
+  });
   vv.addEventListener('scroll', () => on && fit());
-  document.addEventListener('focusin', soon);
+  window.addEventListener('scroll', () => on && fit());
+  document.addEventListener('focusin', () => {
+    if (touch.matches && inNote()) {
+      expectUntil = performance.now() + 1000;
+      check();
+      // If no keyboard came (one plugged in, say), let the layout go back.
+      window.setTimeout(check, 1100);
+    }
+    soon();
+  });
   document.addEventListener('focusout', soon);
 }
 
