@@ -100,6 +100,12 @@ export function finishedRef(q: string, here: { book: string; chapter: number }):
     s.match(new RegExp(`^${book}\\d+(?=[^\\d:.-]|[.:][^\\d]*\\s)`)) ??
     s.match(/^\d+(?:-\d+)?(?=[^\d:.-]|[.:][^\d]*\s)/);
   if (!m || !suggestRefs(m[0], here)[0]?.ref) return null;
-  if (/^[1-3]$/.test(m[0]) && /^\s/.test(s.slice(1)) && (!s.slice(1).trim() || suggestRefs(s, here).length)) return null;
+  // A lone 1, 2 or 3 may be the start of a numbered book ("2 cor 14", "2cor"), not a verse here.
+  if (/^[1-3]$/.test(m[0])) {
+    const rest = s.slice(1);
+    if (!rest.trim() && /^\s/.test(rest)) return null;
+    const name = s.match(/^([1-3]\s*[a-z][a-z .]*?)\s*(?=\d|$)/)?.[1];
+    if (name && booksFor(name.replace(/\./g, '').replace(/\s+/g, ' ').trim()).length) return null;
+  }
   return m[0];
 }
