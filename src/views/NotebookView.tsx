@@ -16,7 +16,9 @@ export function NotebookView() {
   const loaded = useNotesLoaded();
   const { standard, custom } = useAllTags();
   const { book, chapter } = useStore();
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The open note is kept in the store, so Back and Forward can return to it.
+  const openId = useStore((s) => s.note);
+  const setOpenId = useStore((s) => s.setNote);
   const [tag, setTag] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [order, setOrder] = useState<'recent' | 'bible'>('recent');

@@ -1,9 +1,10 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { loadAllPeople } from './data/peopleAll';
 import { isTyping } from './lib/keys';
 import { loadNotes } from './lib/notes';
 import { useStore, type View } from './store';
+import { goBack, goForward, useBackForward } from './lib/backForward';
 import { Reader } from './views/Reader';
 import { TopicsView } from './views/TopicsView';
 import { WordsView } from './views/WordsView';
@@ -12,7 +13,7 @@ import { NotebookView } from './views/NotebookView';
 import { RadialNav } from './components/RadialNav';
 import { SearchSheet } from './components/SearchSheet';
 import {
-  IconCommentary, IconCompass, IconNotebook, IconGlobe, IconMap, IconMoon, IconPeople, IconRead, IconSearch, IconStudy, IconSun, IconTextSize, IconTimeline, IconTopics, IconWords, Logo,
+  IconBack, IconCommentary, IconCompass, IconForward, IconNotebook, IconGlobe, IconMap, IconMoon, IconPeople, IconRead, IconSearch, IconStudy, IconSun, IconTextSize, IconTimeline, IconTopics, IconWords, Logo,
 } from './components/Icons';
 
 const MapView = lazy(() => import('./views/MapView'));
@@ -335,10 +336,39 @@ export function App() {
 const TEXT_SCALES = [0.92, 1, 1.1, 1.22, 1.36];
 
 /**
- * The corner buttons over the page: light / dark and text size top left, search top right. They step
- * aside with the reader's header.
+ * The corner buttons over the page: Back and Forward top left; light / dark and text size, then search,
+ * top right. They step aside with the reader's header.
  */
 function Corners({ away, peeking, resolved, switchTheme, onSearch, view }: { view: string; away: boolean; peeking: boolean; resolved: 'light' | 'dark'; switchTheme: (t: 'light' | 'dark') => void; onSearch: () => void }) {
+  const textSize = useStore((s) => s.textSize);
+  useEffect(() => {
+    document.documentElement.style.setProperty('--ts', String(TEXT_SCALES[textSize] ?? 1));
+  }, [textSize]);
+  const { canBack, canForward } = useBackForward();
+  return (
+    <>
+      <div className={`corners corners-l ${away ? 'away' : ''}`}>
+        <button className="theme-fab" title="Back" aria-label="Back to where you were" disabled={!canBack} onClick={goBack}>
+          <IconBack />
+        </button>
+        <button className="theme-fab" title="Forward" aria-label="Forward again" disabled={!canForward} onClick={goForward}>
+          <IconForward />
+        </button>
+      </div>
+      <div className={`corners corners-r ${away ? 'away' : ''} ${peeking ? 'peeking' : ''}`}>
+        <DisplayMenu view={view} away={away} resolved={resolved} switchTheme={switchTheme} />
+        <button className="theme-fab" title="Search" aria-label="Search verses, books, people and places" onClick={onSearch}>
+          <IconSearch />
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Light or dark, and the text size, in one small menu. */
+function DisplayMenu({ view, away, resolved, switchTheme }: { view: string; away: boolean; resolved: 'light' | 'dark'; switchTheme: (t: 'light' | 'dark') => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
   const textSize = useStore((s) => s.textSize);
   const setReadSize = useStore((s) => s.setTextSize);
   // The timeline keeps a text size of its own, so its names can be made larger without changing the reading text.
@@ -348,43 +378,62 @@ function Corners({ away, peeking, resolved, switchTheme, onSearch, view }: { vie
   const size = onTimeline ? tlTextSize : textSize;
   const setSize = onTimeline ? setTlTextSize : setReadSize;
   useEffect(() => {
-    document.documentElement.style.setProperty('--ts', String(TEXT_SCALES[textSize] ?? 1));
-  }, [textSize]);
+    if (away) setOpen(false);
+  }, [away]);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key);
+    };
+  }, [open]);
   return (
-    <>
-      <div className={`corners corners-l ${away ? 'away' : ''}`}>
+    <div className="display-menu" ref={ref}>
       <button
         className="theme-fab"
-        title={resolved === 'dark' ? 'Switch to light' : 'Switch to dark'}
-        aria-label={resolved === 'dark' ? 'Switch to light' : 'Switch to dark'}
-        onClick={() => switchTheme(resolved === 'dark' ? 'light' : 'dark')}
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span
-            key={resolved}
-            initial={{ rotate: -90, scale: 0.4, opacity: 0 }}
-            animate={{ rotate: 0, scale: 1, opacity: 1 }}
-            exit={{ rotate: 90, scale: 0.4, opacity: 0 }}
-            transition={{ duration: 0.25 }}
-          >
-            {resolved === 'dark' ? <IconSun /> : <IconMoon />}
-          </motion.span>
-        </AnimatePresence>
-      </button>
-      <button
-        className="theme-fab size-fab"
-        title={`${onTimeline ? 'Timeline text' : 'Text'} size ${size + 1} of 5`}
-        aria-label={`${onTimeline ? 'Timeline text' : 'Text'} size ${size + 1} of 5: make it ${size === 4 ? 'smallest' : 'larger'}`}
-        onClick={() => setSize((size + 1) % 5)}
+        title="Light, dark and text size"
+        aria-label="Light, dark and text size"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
       >
         <IconTextSize />
       </button>
-      </div>
-      <div className={`corners corners-r ${away ? 'away' : ''} ${peeking ? 'peeking' : ''}`}>
-        <button className="theme-fab" title="Search" aria-label="Search verses, books, people and places" onClick={onSearch}>
-          <IconSearch />
-        </button>
-      </div>
-    </>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            className="display-pop"
+            role="dialog"
+            aria-label="Light, dark and text size"
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.97 }}
+            transition={{ duration: 0.18 }}
+          >
+            <div className="dp-theme">
+              <button aria-pressed={resolved === 'light'} onClick={() => resolved !== 'light' && switchTheme('light')}>
+                <IconSun /> Light
+              </button>
+              <button aria-pressed={resolved === 'dark'} onClick={() => resolved !== 'dark' && switchTheme('dark')}>
+                <IconMoon /> Dark
+              </button>
+            </div>
+            <div className="dp-label">{onTimeline ? 'Timeline text size' : 'Text size'}</div>
+            <div className="dp-sizes">
+              {[0, 1, 2, 3, 4].map((n) => (
+                <button key={n} aria-pressed={size === n} aria-label={`Size ${n + 1} of 5`} onClick={() => setSize(n)} style={{ fontSize: 12 + n * 3 }}>
+                  A
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

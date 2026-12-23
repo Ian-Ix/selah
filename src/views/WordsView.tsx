@@ -12,7 +12,10 @@ const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f\u0591-\u0
 export function WordsView() {
   const focus = useStore((s) => s.focus);
   const peek = useStore((s) => s.peek);
-  const [sel, setSel] = useState<string | null>(() => (focus?.kind === 'word' ? focus.id : null));
+  // The open study is kept in the store, so Back and Forward can return to it.
+  const word = useStore((s) => s.word);
+  const setSel = useStore((s) => s.setWord);
+  const sel = word ?? (focus?.kind === 'word' ? focus.id : null);
   const [q, setQ] = useState('');
   const [lang, setLang] = useState<'all' | 'Hebrew' | 'Greek'>('all');
 

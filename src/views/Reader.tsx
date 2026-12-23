@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useStore } from '../store';
+import { isRestoringScroll } from '../lib/backForward';
 import { BOOK_BY_ID, BOOKS, GENRE_COLORS } from '../data/books';
 import { TRANSLATIONS, COMMENTARIES, PERSPECTIVE_COLORS } from '../data/sources';
 import { getChapter, getCommentary, type Chapter, type CommentaryChapter } from '../lib/api';
@@ -573,6 +574,8 @@ export function Reader() {
     const el = pageRef.current;
     if (!el) return;
     const y = el.scrollTop;
+    // Back to a chapter part-way down: the header (and Back) stay where they are.
+    if (isRestoringScroll()) return void (lastY.current = y);
     const d = y - lastY.current;
     if (y < 48) setBarHidden(false);
     else if (d > 6) setBarHidden(true);

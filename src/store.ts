@@ -26,6 +26,12 @@ interface State {
   commentaries: string[];
   focus: Focus | null; // detail sheet ("peek") contents
   topic: string | null;
+  /** The word study open in Words (cleared on going to another view). */
+  word: string | null;
+  setWord: (id: string | null) => void;
+  /** The note open in the Notebook (cleared on going to another view). */
+  note: string | null;
+  setNote: (id: string | null) => void;
   /** The context panel tab last open (it opens there next time). */
   studyTab: StudyTab;
   setStudyTab: (t: StudyTab) => void;
@@ -85,6 +91,10 @@ export const useStore = create<State>()(
       commentaries: ['matthew-henry', 'adam-clarke', 'scofield', 'catena', 'tyndale'],
       focus: null,
       topic: null,
+      word: null,
+      setWord: (word) => set({ word }),
+      note: null,
+      setNote: (note) => set({ note }),
       studyTab: 'places',
       setStudyTab: (studyTab) => set({ studyTab }),
       commentaryAt: null,
@@ -97,7 +107,8 @@ export const useStore = create<State>()(
       setSplit: (f) => set({ split: Math.min(0.8, Math.max(0.2, f)) }),
       keys: { esv: '', apiBible: '' },
       setKey: (provider, value) => set((s) => ({ keys: { ...s.keys, [provider]: value.trim() } })),
-      setView: (view) => set({ view }),
+      // Words and the Notebook open on their lists when you come to them from another view.
+      setView: (view) => set((s) => (s.view === view ? {} : { view, word: null, note: null })),
       setTranslation: (translation) => set({ translation }),
       setCompare: (compareWith) => set({ compareWith }),
       setTheme: (theme) => set({ theme }),

@@ -183,7 +183,7 @@ input, select { font: inherit; color: inherit; font-size: 16px; }
 }
 .radial-close svg { width: 20px; height: 20px; }
 
-/* Corner buttons over the page: light / dark and text size top left, search top right. */
+/* Corner buttons over the page: Back and Forward top left; light / dark and text size, then search, top right. */
 .corners {
   position: absolute; z-index: 25; top: calc(10px + var(--safe-t)); display: flex; gap: 8px;
   transition: transform 0.35s var(--ease), opacity 0.3s var(--ease);
@@ -201,10 +201,34 @@ input, select { font: inherit; color: inherit; font-size: 16px; }
 }
 .theme-fab > span { display: grid; place-items: center; }
 .theme-fab svg { width: 19px; height: 19px; }
-@media (hover: hover) { .theme-fab:hover { color: var(--ink); border-color: var(--ink-3); } }
-/* Room for the corner buttons where views put headings and controls along the top. */
-.vhead { padding-right: 60px !important; padding-left: 108px !important; }
-.reader:not(.stack) .side .tabs { padding-right: 56px; }
+@media (hover: hover) { .theme-fab:not(:disabled):hover { color: var(--ink); border-color: var(--ink-3); } }
+/* Back or Forward with nowhere to go. */
+.theme-fab:disabled { opacity: 0.4; }
+.theme-fab:disabled svg { opacity: 0.6; }
+/* Light / dark and text size: a small menu under its button. */
+.display-menu { position: relative; }
+.display-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; width: 224px; padding: 10px; border-radius: 16px;
+  background: var(--panel-solid); border: 1px solid var(--line); box-shadow: var(--shadow-lg); transform-origin: top right;
+}
+.dp-theme { display: flex; gap: 4px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.dp-theme button {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border: 0; border-radius: 8px;
+  background: none; color: var(--ink-2); font: 600 13.5px var(--sans);
+}
+.dp-theme button svg { width: 17px; height: 17px; }
+.dp-theme button[aria-pressed='true'] { background: var(--panel-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.dp-label { margin: 12px 2px 6px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--ink-3); }
+.dp-sizes { display: flex; align-items: center; gap: 4px; }
+.dp-sizes button {
+  flex: 1; height: 38px; padding: 0; border: 1px solid transparent; border-radius: 9px; background: none;
+  color: var(--ink-2); font-family: var(--serif); line-height: 1;
+}
+.dp-sizes button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+@media (hover: hover) { .dp-sizes button[aria-pressed='false']:hover, .dp-theme button[aria-pressed='false']:hover { color: var(--ink); } }
+/* Room for the corner buttons where views put headings and controls along the top (two on each side). */
+.vhead { padding-right: 108px !important; padding-left: 108px !important; }
+.reader:not(.stack) .side .tabs { padding-right: 100px; }
 .compass { top: calc(62px + var(--safe-t)) !important; }
 
 /* ---------- Generic UI ---------- */
@@ -757,7 +781,7 @@ select.select {
 /* A phone on its side: search and layout share a row, leaving the graph more height. */
 @media (max-width: 760px) and (orientation: landscape) {
   /* On its side the controls sit beside the title, so the header takes one row. */
-  .vhead.tl-head { padding-left: 100px !important; padding-right: 60px !important; flex-wrap: nowrap; }
+  .vhead.tl-head { padding-left: 100px !important; padding-right: 100px !important; flex-wrap: nowrap; }
   .tl-head h1 { flex: 0 0 auto; padding: 0; margin-right: 4px; text-align: left; }
   .tl-bar { flex: 1 1 0; }
   .tl-era-name svg { display: block; }
@@ -913,10 +937,10 @@ select.select {
 .copyright-note a:hover { text-decoration: underline; }
 .copyright-note .link-btn { flex: none; font-size: 11.5px; }
 
-/* Headings that start in the top right corner leave room for the theme button. */
-.topics-title { margin-right: 52px !important; }
+/* Headings that start in the top right corner leave room for its two buttons. */
+.topics-title { margin-right: 100px !important; }
 /* Word studies and Commentaries: the title sits in the row of corner buttons, after the two on the left. */
-.words-list h1 { margin: -8px 52px 12px 92px !important; line-height: 38px; }
+.words-list h1 { margin: -8px 100px 12px 92px !important; line-height: 38px; }
 .word-back { margin: 0 0 10px -10px; }
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 501px) {
   /* Upright phone: centred between the corner buttons, as on the other pages. */
@@ -1022,7 +1046,7 @@ select.select {
 .nav-read.as-ctx[aria-pressed='true'] .orb { box-shadow: 0 0 0 3px var(--panel-solid), 0 0 0 5px rgba(201, 150, 30, 0.6), 0 6px 16px rgba(168, 112, 12, 0.34) !important; }
 @media (orientation: landscape) and (max-height: 500px) { .ctx-btn { display: none !important; } }
 
-/* The theme button steps aside while the book and chapter picker is open. */
+/* The corner buttons step aside while the book and chapter picker is open. */
 body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
 
 /* Whatever the cause, never let the page show through below the bar: its colour carries on down. */
@@ -1065,7 +1089,7 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
   .ch-nav { gap: 0; }
   .ch-nav .prev-ch, .ch-nav .next-ch { width: 32px; min-width: 32px; }
   .ch-nav .ref-btn.long { font-size: 18px; padding: 4px 4px; }
-  .vhead { padding-left: 98px !important; padding-right: 54px !important; }
+  .vhead { padding-left: 98px !important; padding-right: 98px !important; }
 }
 
 .search-sec { padding: 12px 12px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--ink-3); }
@@ -1135,7 +1159,7 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
 @media (max-width: 760px) { .topics-inner { padding-top: calc(64px + var(--safe-t)); } }
 /* A narrow panel: closer icons, so the open tab's name still fits. */
 .side { container-type: inline-size; }
-@container (max-width: 340px) { .tab { flex-basis: 36px; gap: 6px; padding: 0 2px; font-size: 12.5px; } .tab svg { height: 22px; } }
+@container (max-width: 400px) { .tab { flex-basis: 36px; gap: 6px; padding: 0 2px; font-size: 12.5px; } .tab svg { height: 22px; } }
 /* Sideways phones with the panel beside the text: the bar's Context button closes the panel, so its
    tabs drop the close button and tighten up to stay clear of the search button. */
 @media (max-height: 500px) and (orientation: landscape) {
@@ -1160,7 +1184,7 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
    two rows, title, search and layout across the top and the filters in one sideways-scrolling row,
    so the graph keeps the height. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .vhead.people-head { gap: 8px; padding: calc(12px + var(--safe-t)) 60px 16px 100px !important; flex-wrap: wrap; }
+  .vhead.people-head { gap: 8px; padding: calc(12px + var(--safe-t)) 100px 16px 100px !important; flex-wrap: wrap; }
   .people-head h1 { flex: 0 0 auto; padding: 0; text-align: left; font-size: 28px; line-height: 38px; margin: 0 4px 0 0; }
   .people-find { flex: 1 1 130px; min-width: 120px; max-width: 260px; }
   .people-find .search { width: 100%; height: 38px; }
