@@ -23,6 +23,7 @@ import { NotesPanel } from '../components/NotesPanel';
 import { ProphecyPanel } from '../components/ProphecyPanel';
 import { PROPHECY_VERSES } from '../data/prophecies';
 import { dropVerse } from '../lib/notes';
+import { useChapterSwipe } from '../lib/chapterSwipe';
 import { KeyCard } from '../components/KeyCard';
 import { KeyError, trackFums } from '../lib/licensed';
 import { IconAlefOmega, IconChevronL, IconChevronR, IconClose, IconColumns, IconCompass, IconGlobeFace, IconNotepad, IconProphecy, IconSearch, IconThought } from '../components/Icons';
@@ -598,20 +599,31 @@ export function Reader() {
     setTip(null);
   }, [book, chapter]);
 
-  const prev = () => {
-    if (chapter > 1) goChapter(book, chapter - 1);
-    else {
-      const i = BOOKS.findIndex((x) => x.id === book);
-      if (i > 0) goChapter(BOOKS[i - 1].id, BOOKS[i - 1].chapters);
-    }
+  // The chapter before or after this one, across books (Genesis 50 is followed by Exodus 1).
+  const neighbour = (dir: 1 | -1): { book: string; chapter: number } | null => {
+    const c = chapter + dir;
+    if (c >= 1 && c <= b.chapters) return { book, chapter: c };
+    const o = BOOKS[BOOKS.findIndex((x) => x.id === book) + dir];
+    return o ? { book: o.id, chapter: dir === 1 ? 1 : o.chapters } : null;
   };
-  const next = () => {
-    if (chapter < b.chapters) goChapter(book, chapter + 1);
-    else {
-      const i = BOOKS.findIndex((x) => x.id === book);
-      if (i < BOOKS.length - 1) goChapter(BOOKS[i + 1].id, 1);
-    }
+  const go = (dir: 1 | -1) => {
+    const n = neighbour(dir);
+    if (n) goChapter(n.book, n.chapter);
   };
+  const prev = () => go(-1);
+  const next = () => go(1);
+
+  // Swiping the text sideways turns the chapter, and the new one comes in from the side it was
+  // swiped from. Only the chapter that a swipe went to comes in sideways.
+  const shiftRef = useRef<HTMLDivElement>(null);
+  const [turned, setTurned] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  const settle = useChapterSwipe(pageRef, shiftRef, (dir) => !!neighbour(dir), (dir) => {
+    const n = neighbour(dir);
+    if (!n) return;
+    setTurned({ key: `${n.book}-${n.chapter}`, dir });
+    goChapter(n.book, n.chapter);
+  });
+  const enterFrom = turned?.key === `${book}-${chapter}` ? turned.dir : 0;
 
   const onTarget = (t: Target, el: HTMLElement) => {
     window.clearTimeout(hideTimer.current);
@@ -698,11 +710,12 @@ export function Reader() {
           </div>
         </div>
         <div className={`page scroll-y ${compareWith ? 'compare' : ''}`} ref={pageRef} onScroll={onPageScroll}>
-          <AnimatePresence mode="wait">
+          <div ref={shiftRef}>
+          <AnimatePresence mode="wait" onExitComplete={settle}>
             <motion.div
               key={`${book}-${chapter}`}
-              initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              initial={{ opacity: 0, x: enterFrom * 36, y: enterFrom ? 0 : 14, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, x: 0, y: 0, filter: 'blur(0px)' }}
               exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
             >
@@ -746,6 +759,7 @@ export function Reader() {
               </div>
             </motion.div>
           </AnimatePresence>
+          </div>
         </div>
       </div>
 

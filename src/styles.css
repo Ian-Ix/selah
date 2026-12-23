@@ -306,7 +306,7 @@ select.select {
 .ref-btn small { font: 500 12px var(--sans); color: var(--ink-3); }
 .ref-btn:hover { color: var(--accent); }
 .toolbar .grow { flex: 1; }
-.page { --page-top: 34px; flex: 1; min-height: 0; padding: 0 clamp(18px, 6vw, 80px); }
+.page { --page-top: 34px; flex: 1; min-height: 0; padding: 0 clamp(18px, 6vw, 80px); overflow-x: hidden; }
 /* The room above and below the text scrolls with it. As padding it would set a minimum height, and
    the text would spill under the study panel when that is dragged nearly all the way up. */
 .page::before { content: ''; display: block; height: calc(var(--bar-h, 0px) + var(--page-top)); }
