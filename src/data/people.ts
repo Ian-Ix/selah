@@ -154,6 +154,11 @@ export const PEOPLE: Person[] = [
   { id: 'lydia', name: 'Lydia', era: 'church', place: 'philippi', summary: 'Seller of purple cloth whose heart the Lord opened; first convert in Europe.', refs: ['ACT 16:14-15', 'ACT 16:40'] },
   { id: 'priscilla', name: 'Priscilla', aliases: ['Prisca'], era: 'church', place: 'corinth', summary: 'With her husband Aquila, Paul’s co-worker and teacher of Apollos.', refs: ['ACT 18:2-3', 'ACT 18:26', 'ROM 16:3-4'] },
   { id: 'aquila', name: 'Aquila', era: 'church', place: 'corinth', summary: 'Jewish tentmaker from Pontus, husband of Priscilla and Paul’s co-worker.', refs: ['ACT 18:2-3', '1CO 16:19'] },
+  // Philemon's household, to whom Paul wrote. The ids match the full index (people-all.json).
+  { id: 'philemon_2342', name: 'Philemon', era: 'church', summary: 'Christian of Colossae in whose house a church met; Paul wrote asking him to welcome back his slave Onesimus as a brother.', refs: ['PHM 1:1-7', 'PHM 1:17-21'] },
+  { id: 'onesimus_2251', name: 'Onesimus', era: 'church', summary: 'Philemon’s slave who ran away, came to faith through Paul in prison, and was sent home as “a beloved brother.”', refs: ['PHM 1:10-16', 'COL 4:9'] },
+  { id: 'apphia_278', name: 'Apphia', era: 'church', summary: '“Our sister Apphia,” greeted with Philemon; often taken to be his wife.', refs: ['PHM 1:2'] },
+  { id: 'archippus_292', name: 'Archippus', era: 'church', summary: 'Paul’s “fellow soldier,” greeted with Philemon and perhaps his son; urged to fulfil his ministry.', refs: ['PHM 1:2', 'COL 4:17'] },
 ];
 
 export const PERSON_BY_ID: Record<string, Person> = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
@@ -341,6 +346,12 @@ const rels: R[] = [
   ['priscilla', 'companion', 'paul', 'ROM 16:3'], ['aquila', 'companion', 'paul', 'ACT 18:3'],
   ['paul', 'rebuked', 'peter', 'GAL 2:11'],
   ['james-brother', 'companion', 'paul', 'GAL 1:18-19', 'met with'],
+  ['paul', 'friend', 'philemon_2342', 'PHM 1:1', 'dear friend and co-worker of'],
+  ['onesimus_2251', 'served', 'philemon_2342', 'PHM 1:15-16', 'slave of'],
+  ['paul', 'mentor', 'onesimus_2251', 'PHM 1:10', 'became a father in the faith to'],
+  ['apphia_278', 'relative', 'philemon_2342', 'PHM 1:2', 'probably the wife of'],
+  ['archippus_292', 'relative', 'philemon_2342', 'PHM 1:2', 'perhaps the son of'],
+  ['paul', 'companion', 'archippus_292', 'PHM 1:2', 'fellow soldier of'],
   // Foretold the Messiah
   ['jacob', 'prophesied', 'jesus', 'GEN 49:10'],
   ['moses', 'prophesied', 'jesus', 'DEU 18:15'],

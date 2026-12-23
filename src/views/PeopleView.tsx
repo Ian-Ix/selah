@@ -211,10 +211,14 @@ export default function PeopleView() {
   const [q, setQ] = useState('');
   // Everyone the Bible names, on its own canvas (EveryoneGraph), instead of the hand-written web.
   const [everyone, setEveryone] = useState(false);
-  usePeopleIndex();
+  const peopleVersion = usePeopleIndex();
   const focus = useStore((s) => s.focus);
   const peek = useStore((s) => s.peek);
   const selected = focus?.kind === 'person' ? focus.id : null;
+  // Someone outside the hand-written web (from a sheet's Network button, or Back) is shown among everyone.
+  useEffect(() => {
+    if (selected && !byId[selected] && PERSON_BY_ID[selected]?.minor) setEveryone(true);
+  }, [selected, peopleVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The person shown in the focus view: their relationships laid out around them. */
   const fid = !everyone && selected && byId[selected] ? selected : null;
   // In the focus view only the chosen person's relationships count; pointing at others changes nothing.
