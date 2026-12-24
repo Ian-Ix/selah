@@ -36,6 +36,8 @@ export const IconCompass = (p: P) => (<svg {...base} {...p}><circle cx="12" cy="
 /** Study: an open book with a bookmark. */
 export const IconGlobe = (p: P) => (<svg {...base} {...p}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18" /></svg>);
 export const IconStudy = (p: P) => (<svg {...base} {...p}><path d="M4 4.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H4z" /><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h6z" /><path d="M16 4.5V10l1.5-1 1.5 1V4.5" /></svg>);
+/** Gospel harmony: four columns running down through time, with the events each one tells. */
+export const IconGospels = (p: P) => (<svg {...base} {...p}><path d="M4.5 3.5v17M9.5 3.5v17M14.5 3.5v17M19.5 3.5v17" strokeOpacity=".45" /><circle cx="4.5" cy="7" r="1.6" fill="currentColor" /><circle cx="9.5" cy="7" r="1.6" fill="currentColor" /><circle cx="14.5" cy="7" r="1.6" fill="currentColor" /><circle cx="19.5" cy="12" r="1.6" fill="currentColor" /><circle cx="9.5" cy="17" r="1.6" fill="currentColor" /><circle cx="14.5" cy="17" r="1.6" fill="currentColor" /></svg>);
 /** Commentaries: a speech bubble over lines of text. */
 export const IconCommentary = (p: P) => (<svg {...base} {...p}><path d="M4 5h16v10H9l-4 4v-4H4z" /><path d="M8 9h8M8 12h5" /></svg>);
 export const IconCheck = (p: P) => (<svg {...base} {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>);

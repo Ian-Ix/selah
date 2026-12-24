@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Ref } from './lib/refs';
 
-export type View = 'read' | 'map' | 'timeline' | 'people' | 'topics' | 'words' | 'commentaries' | 'notebook';
+export type View = 'read' | 'map' | 'timeline' | 'people' | 'topics' | 'words' | 'commentaries' | 'notebook' | 'gospels';
 /** Tabs of the reader's context panel. */
 export type StudyTab = 'places' | 'word' | 'commentary' | 'prophecy' | 'notes';
 
@@ -32,6 +32,9 @@ interface State {
   /** The note open in the Notebook (cleared on going to another view). */
   note: string | null;
   setNote: (id: string | null) => void;
+  /** The event last opened in the gospel harmony (it is open again when you come back). */
+  gospelEvent: string | null;
+  setGospelEvent: (id: string | null) => void;
   /** The context panel tab last open (it opens there next time). */
   studyTab: StudyTab;
   setStudyTab: (t: StudyTab) => void;
@@ -95,6 +98,8 @@ export const useStore = create<State>()(
       setWord: (word) => set({ word }),
       note: null,
       setNote: (note) => set({ note }),
+      gospelEvent: null,
+      setGospelEvent: (gospelEvent) => set({ gospelEvent }),
       studyTab: 'places',
       setStudyTab: (studyTab) => set({ studyTab }),
       commentaryAt: null,

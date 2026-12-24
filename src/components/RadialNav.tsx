@@ -60,11 +60,14 @@ export function RadialNav({
   // and what leaned toward the middle of the bar leans toward Read.
   // Four buttons share a wider, steeper arc, so the last stays clear of Read.
   const four = items.length > 3;
+  // Five share a longer arc still (worked out so no name touches a neighbour's button on phones
+  // from 375 to 430 points wide).
+  const five = items.length > 4;
   const base = side === 'left'
     ? (four ? [-100, -73, -47, -20] : [-110, -50, 10])
-    : (four ? [-80, -106, -140, -168] : [-70, -130, 170]);
+    : five ? [-84, -104, -128, -153, -178] : four ? [-80, -106, -140, -168] : [-70, -130, 170];
   const angles = rail === 'right' ? base.map((t) => 90 - t) : rail === 'left' ? base.map((t) => 90 + t) : base;
-  const R = four ? 160 : 96;
+  const R = five ? 220 : four ? 160 : 96;
   const spots = items.map((_, i) => {
     const a = ((angles[i] ?? -90) * Math.PI) / 180;
     const x = Math.cos(a) * R;
@@ -104,7 +107,7 @@ export function RadialNav({
             >
               {/* A disc grows from the button behind the choices: the "opening". */}
               <motion.span
-                className="radial-disc"
+                className={`radial-disc ${five ? 'wide' : ''}`}
                 style={{ left: origin.x, top: origin.y }}
                 initial={{ scale: 0.2, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}

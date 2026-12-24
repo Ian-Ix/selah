@@ -13,12 +13,13 @@ import { NotebookView } from './views/NotebookView';
 import { RadialNav } from './components/RadialNav';
 import { SearchSheet } from './components/SearchSheet';
 import {
-  IconBack, IconCommentary, IconCompass, IconForward, IconNotebook, IconGlobe, IconMap, IconMoon, IconPeople, IconRead, IconSearch, IconStudy, IconSun, IconTextSize, IconTimeline, IconTopics, IconWords, Logo,
+  IconBack, IconCommentary, IconCompass, IconForward, IconGospels, IconNotebook, IconGlobe, IconMap, IconMoon, IconPeople, IconRead, IconSearch, IconStudy, IconSun, IconTextSize, IconTimeline, IconTopics, IconWords, Logo,
 } from './components/Icons';
 
 const MapView = lazy(() => import('./views/MapView'));
 const TimelineView = lazy(() => import('./views/TimelineView'));
 const PeopleView = lazy(() => import('./views/PeopleView'));
+const GospelsView = lazy(() => import('./views/GospelsView'));
 
 const NAV: { id: View; label: string; Icon: (p: object) => JSX.Element }[] = [
   { id: 'read', label: 'Read', Icon: IconRead },
@@ -26,14 +27,15 @@ const NAV: { id: View; label: string; Icon: (p: object) => JSX.Element }[] = [
   { id: 'timeline', label: 'Timeline', Icon: IconTimeline },
   { id: 'people', label: 'People', Icon: IconPeople },
   { id: 'topics', label: 'Topics', Icon: IconTopics },
+  { id: 'gospels', label: 'Gospels', Icon: IconGospels },
   { id: 'words', label: 'Words', Icon: IconWords },
   { id: 'commentaries', label: 'Commentaries', Icon: IconCommentary },
   { id: 'notebook', label: 'Notebook', Icon: IconNotebook },
 ];
 // On phones the bottom bar holds Read and two groups that open as radial menus.
 const CONTEXT_GROUP: View[] = ['map', 'timeline', 'people'];
-// Commentaries, the longest name, sits where its label has the most room.
-const STUDY_GROUP: View[] = ['topics', 'commentaries', 'words', 'notebook'];
+// Commentaries, the longest name, sits where its label has the most room (see RadialNav).
+const STUDY_GROUP: View[] = ['topics', 'commentaries', 'gospels', 'words', 'notebook'];
 
 function useResolvedTheme() {
   const theme = useStore((s) => s.theme);
@@ -319,6 +321,7 @@ export function App() {
                   {view === 'words' && <WordsView />}
                   {view === 'commentaries' && <CommentariesView />}
                   {view === 'notebook' && <NotebookView />}
+                  {view === 'gospels' && <GospelsView />}
                 </Suspense>
               </Boundary>
             </motion.div>

@@ -18,6 +18,8 @@ interface Place {
   commentaryAt: { id: string; book: string; chapter: number } | null;
   word: string | null;
   note: string | null;
+  /** The harmony event that was open (remembered, but opening one isn't a step of its own). */
+  gospelEvent?: string | null;
   /** How far down the chapter you had read, when leaving the reader. */
   y?: number;
 }
@@ -31,7 +33,7 @@ const snap = (): Place => {
   const s = useStore.getState();
   return {
     view: s.view, book: s.book, chapter: s.chapter, highlight: s.highlight, focus: s.focus, topic: s.topic,
-    commentaryAt: s.commentaryAt, word: s.word, note: s.note,
+    commentaryAt: s.commentaryAt, word: s.word, note: s.note, gospelEvent: s.gospelEvent,
   };
 };
 
@@ -113,7 +115,9 @@ useStore.subscribe(() => {
     return notify();
   }
   if (!pending) {
-    if (keyOf(snap()) === keyOf(here)) return;
+    const now = snap();
+    // Nothing that makes a new page changed, but keep what was open (a harmony event) for coming back.
+    if (keyOf(now) === keyOf(here)) return void (here = now);
     // The page you are leaving is still on screen, so its scroll can be read now.
     pending = withScroll(here);
   }
@@ -157,6 +161,7 @@ function go(dir: -1 | 1) {
   if (p.view === 'commentaries') patch.commentaryAt = p.commentaryAt;
   if (p.view === 'words') patch.word = p.word;
   if (p.view === 'notebook') patch.note = p.note;
+  if (p.view === 'gospels') patch.gospelEvent = p.gospelEvent ?? null;
   quietUntil = performance.now() + 500;
   useStore.setState(patch);
   here = snap();
