@@ -18,11 +18,12 @@ export const GOSPEL_NAME: Record<Gospel, string> = { MAT: 'Matthew', MRK: 'Mark'
 export const GOSPEL_SHORT: Record<Gospel, string> = { MAT: 'Mt', MRK: 'Mk', LUK: 'Lk', JHN: 'Jn' };
 
 /** What scholars are unsure of about an event. */
-export type DebateKind = 'order' | 'identity' | 'timing' | 'text';
+export type DebateKind = 'order' | 'identity' | 'timing' | 'differ' | 'text';
 export const DEBATE_LABEL: Record<DebateKind, string> = {
   order: 'Order debated',
   identity: 'Same event?',
   timing: 'Timing debated',
+  differ: 'Accounts differ',
   text: 'Text debated',
 };
 
@@ -78,7 +79,7 @@ export const HARMONY: HarmonyPeriod[] = [
           LUK: 'Runs back to Adam, through Nathan; Luke places it after the baptism.',
         },
         debate: {
-          kind: 'identity',
+          kind: 'differ',
           q: 'Why the two lines differ after David',
           text: 'Matthew traces the line through Solomon and Luke through Nathan, with different names for Joseph’s father (Jacob, Heli). Long-held answers: Luke gives Mary’s line and Matthew Joseph’s (Luther, many evangelical scholars); one is the legal line and one the natural line, joined by a levirate marriage (Julius Africanus, c. AD 220); or one is the royal line of succession. Many critical scholars think the lists were compiled separately and are not meant to be reconciled.',
         },
@@ -579,7 +580,7 @@ export const HARMONY: HarmonyPeriod[] = [
         refs: { MAT: ['MAT 20:29-34'], MRK: ['MRK 10:46-52'], LUK: ['LUK 18:35-43'] },
         notes: { MAT: 'Two blind men, as Jesus leaves Jericho.', MRK: 'Names Bartimaeus, as Jesus leaves Jericho.', LUK: 'One blind man, as Jesus approaches Jericho.' },
         debate: {
-          kind: 'identity',
+          kind: 'differ',
           q: 'Entering or leaving Jericho; one man or two',
           text: 'Suggested answers: the healing happened between the old town and Herod’s new Jericho, so Jesus was both leaving one and approaching the other; Mark and Luke name only the better-known man; or Luke placed it before Zacchaeus to keep his story moving. No answer has won general agreement.',
         },
@@ -753,7 +754,7 @@ export const HARMONY: HarmonyPeriod[] = [
         refs: { MAT: ['MAT 27:3-10'] },
         notes: { LUK: 'Luke’s second book tells Judas’ death differently (Acts 1:18–19).' },
         debate: {
-          kind: 'identity',
+          kind: 'differ',
           q: 'How Judas died',
           text: 'Matthew says Judas hanged himself and the priests bought a field with the money; Acts says he fell headlong and burst open in a field bought with his wages. A common harmonization is that the body fell when the rope or branch gave way, and the field was bought with his money in his name. Many scholars see two separate traditions.',
         },
@@ -827,7 +828,7 @@ export const HARMONY: HarmonyPeriod[] = [
         refs: { MAT: ['MAT 28:1-8'], MRK: ['MRK 16:1-8'], LUK: ['LUK 24:1-11'], JHN: ['JHN 20:1-2'] },
         notes: { MAT: 'One angel, sitting on the stone.', MRK: 'A young man sitting inside.', LUK: 'Two men in dazzling clothes.', JHN: 'Mary Magdalene sees the stone moved and runs to Peter.' },
         debate: {
-          kind: 'order',
+          kind: 'differ',
           q: 'How the Easter morning accounts fit together',
           text: 'The four accounts differ in which women came, how many angels there were, and what was said. Harmonists (Robertson; John Wenham, “Easter Enigma,” 1984) work out a sequence in which several groups of women came and went. Many scholars think the details cannot all be fitted together and reflect separate memories of the same morning.',
         },

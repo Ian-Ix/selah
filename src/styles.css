@@ -1301,3 +1301,4 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
   .hx-open-inner { padding-left: 0; }
   .hx-end { margin-left: 0; }
 }
+.harmony-fade { position: absolute; z-index: 4; top: 0; left: 0; right: 0; height: calc(54px + var(--safe-t)); background: linear-gradient(var(--bg) 70%, color-mix(in srgb, var(--bg) 0%, transparent)); pointer-events: none; }

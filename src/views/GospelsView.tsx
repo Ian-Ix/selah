@@ -106,6 +106,8 @@ export default function GospelsView() {
 
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
+      {/* Text scrolling up fades out under the corner buttons instead of running behind them. */}
+      <div className="harmony-fade" aria-hidden />
       <div className="harmony scroll-y" ref={scroller}>
         <div className="topics-inner harmony-inner">
           <h1 className="topics-title">Gospel harmony</h1>
