@@ -21,6 +21,7 @@
   --accent-soft: rgba(47, 75, 184, 0.1);
   --gold: #b88a1e;
   --gold-soft: rgba(201, 162, 39, 0.18);
+  --glow: rgba(214, 170, 40, 0.34);
   --person: #2f4bb8;
   --place: #2a8b6f;
   --word: #a1572b;
@@ -51,6 +52,7 @@
   --accent-soft: rgba(147, 166, 255, 0.13);
   --gold: #e3c35a;
   --gold-soft: rgba(227, 195, 90, 0.16);
+  --glow: rgba(236, 200, 92, 0.3);
   --person: #93a6ff;
   --place: #5cc9a7;
   --word: #e39a6b;
@@ -1150,6 +1152,12 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
 .ref-suggest-item span { color: var(--ink-3); }
 .ref-suggest-hint { padding: 8px 10px; font-size: 13px; color: var(--ink-3); }
 .verse-tip h4 { font-size: 21px; }
+/* Bible references in a commentary. The area that takes a tap is taller and wider than the words. */
+.cref { position: relative; white-space: nowrap; color: var(--accent); cursor: pointer; border-radius: 4px; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 32%, transparent); text-decoration-thickness: 1px; text-underline-offset: 0.2em; -webkit-tap-highlight-color: transparent; }
+.cref::after { content: ''; position: absolute; inset: -5px -4px; }
+.cref.on { background: var(--accent-soft); }
+@media (hover: hover) { .cref:hover { text-decoration-color: currentColor; } }
+.cmv-verse { scroll-margin-top: 70px; }
 .notebook-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
 .notebook-bar .search { flex: 1 1 260px; max-width: 520px; }
 .notebook-tags .grow { flex: 1; }

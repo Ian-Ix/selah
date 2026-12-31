@@ -11,6 +11,10 @@ import { IconArrow } from './Icons';
 export interface VerseTipState {
   ref: string;
   rect: DOMRect;
+  /** What to call the passage, if not by `ref` alone (a range that runs into the next chapter). */
+  title?: string;
+  /** One more button, beside the one that opens the chapter. */
+  action?: { label: string; run: () => void };
 }
 
 /** The text a verse link in a note points to, with a way to read its whole chapter. */
@@ -39,7 +43,7 @@ export function VerseTip({ tip, onClose }: { tip: VerseTipState; onClose: () => 
   // Closes on a tap or click anywhere else, or Escape.
   useEffect(() => {
     const down = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.vlink')) onClose();
+      if (!box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.vlink, .cref')) onClose();
     };
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('pointerdown', down, true);
@@ -71,11 +75,12 @@ export function VerseTip({ tip, onClose }: { tip: VerseTipState; onClose: () => 
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className="tip-kind"><span className="dot" style={{ background: 'var(--accent)' }} />Verse</div>
-      <h4>{formatRef(r)}</h4>
+      <div className="tip-kind"><span className="dot" style={{ background: 'var(--accent)' }} />{r.verse ? 'Verse' : 'Chapter'}</div>
+      <h4>{tip.title ?? formatRef(r)}</h4>
       {failed ? <p className="muted">Couldn’t load this verse.</p> : verses ? <p>{text.length > 700 ? `${text.slice(0, 700)}…` : text || 'No such verse in this chapter.'}</p> : <div className="skeleton" style={{ height: 40, margin: '8px 0 14px' }} />}
       <div className="tip-actions">
         <button className="btn" onClick={() => { openRef(r); onClose(); }}>Read {chapterName} <IconArrow /></button>
+        {tip.action && <button className="btn" onClick={() => { tip.action!.run(); onClose(); }}>{tip.action.label}</button>}
       </div>
     </motion.div>, document.body
   );

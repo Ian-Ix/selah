@@ -7,7 +7,7 @@ import { TRANSLATIONS, COMMENTARIES, PERSPECTIVE_COLORS } from '../data/sources'
 import { getChapter, getCommentary, type Chapter, type CommentaryChapter } from '../lib/api';
 import { annotate, type Target } from '../lib/annotate';
 import { isTyping } from '../lib/keys';
-import { parseHumanRef } from '../lib/refs';
+import { parseHumanRef, type Ref } from '../lib/refs';
 import { EVENTS } from '../data/events';
 import { HISTORY_EVENTS } from '../data/historyEvents';
 import { PERSON_BY_ID } from '../data/people';
@@ -26,6 +26,8 @@ import { PROPHECY_VERSES } from '../data/prophecies';
 import { dropVerse } from '../lib/notes';
 import { useChapterSwipe } from '../lib/chapterSwipe';
 import { KeyCard } from '../components/KeyCard';
+import { CommentaryText } from '../components/CommentaryText';
+import { showVerse } from '../lib/showVerse';
 import { KeyError, trackFums } from '../lib/licensed';
 import { IconAlefOmega, IconChevronL, IconChevronR, IconClose, IconColumns, IconCompass, IconGlobeFace, IconNotepad, IconProphecy, IconSearch, IconThought } from '../components/Icons';
 import type { StudyTab } from '../store';
@@ -286,6 +288,15 @@ function strip(s: string) {
   return s.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
 }
 
+/** A reference to the open chapter: its text moves to the verse, which glows. */
+function openHere(r: Ref): boolean {
+  const { book, chapter } = useStore.getState();
+  if (r.book !== book || r.chapter !== chapter) return false;
+  if (r.verse) return showVerse(r.verse, r.verseEnd);
+  document.querySelector('.reader .page')?.scrollTo({ top: 0, behavior: 'smooth' });
+  return true;
+}
+
 function CommentaryCard({ id, data, verse }: { id: string; data: CommentaryChapter | null | undefined; verse: number | null }) {
   const meta = COMMENTARIES.find((c) => c.id === id)!;
   const { book, chapter, openCommentary } = useStore();
@@ -319,7 +330,7 @@ function CommentaryCard({ id, data, verse }: { id: string; data: CommentaryChapt
         </>
       ) : (
         <>
-          <div className={`cm-body ${open ? 'open' : ''}`}>{strip(text!)}</div>
+          <div className={`cm-body ${open ? 'open' : ''}`}><CommentaryText text={strip(text!)} book={book} chapter={chapter} onOpenHere={openHere} /></div>
           <div className="cm-actions">
             {text!.length > 600 && <button className="cm-more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read more'}</button>}
             <button className="cm-more" onClick={() => openCommentary({ id, book, chapter })}>Whole chapter in {meta.author.split(' (')[0].replace('Jamieson, Fausset & Brown', 'JFB')} →</button>

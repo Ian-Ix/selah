@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore } from '../store';
 import { COMMENTARIES, PERSPECTIVE_COLORS } from '../data/sources';
 import { BOOK_BY_ID } from '../data/books';
 import { getCommentary, getCommentaryBooks, type CommentaryBook, type CommentaryChapter } from '../lib/api';
+import { CommentaryText } from '../components/CommentaryText';
+import { glow } from '../lib/showVerse';
+import type { Ref } from '../lib/refs';
 import { IconChevronL, IconChevronR } from '../components/Icons';
 
 // Whole commentaries, read on their own: choose a voice, then a book and chapter, and read its
@@ -100,6 +103,22 @@ function CommentaryReader({ id, book, chapter, onBack }: { id: string; book: str
   };
   const color = PERSPECTIVE_COLORS[meta.perspective];
   const verses = data ? Object.entries(data.verses).map(([v, t]) => [Number(v), t] as const).sort((a, b) => a[0] - b[0]) : [];
+
+  // A verse of the chapter on this page has a comment of its own here: its card offers a way to it.
+  const toComment = useCallback((r: Ref) => {
+    if (!bk || !data || r.book !== bk.id || r.chapter !== ch || !r.verse) return undefined;
+    const v = Object.keys(data.verses).map(Number).filter((k) => k <= r.verse!).sort((a, b) => b - a)[0];
+    if (v === undefined) return undefined;
+    return {
+      label: `Comment on v. ${r.verse}`,
+      run: () => {
+        const el = document.querySelector<HTMLElement>(`.cmv-verse[data-verse="${v}"]`);
+        const head = el?.querySelector<HTMLElement>('.cmv-ref');
+        el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        if (head) window.setTimeout(() => glow(head), 600);
+      },
+    };
+  }, [bk, ch, data]);
   const name = bk ? BOOK_BY_ID[bk.id]?.name ?? bk.name : '';
 
   return (
@@ -137,7 +156,7 @@ function CommentaryReader({ id, book, chapter, onBack }: { id: string; book: str
           {bk.introduction && ch === bk.firstChapterNumber && (
             <div className="cmv-intro">
               <button className="cm-more" onClick={() => setShowIntro(!showIntro)}>{showIntro ? 'Hide' : 'Show'} the introduction to {name}</button>
-              {showIntro && <div className="cmv-body">{clean(bk.introduction)}</div>}
+              {showIntro && <div className="cmv-body"><CommentaryText text={clean(bk.introduction)} book={bk.id} /></div>}
             </div>
           )}
           {data === undefined && (
@@ -148,15 +167,15 @@ function CommentaryReader({ id, book, chapter, onBack }: { id: string; book: str
             </>
           )}
           {data === null && <div className="side-empty">{shortAuthor(meta.author)} has no comment on {name} {ch}.</div>}
-          {data?.intro && <div className="cmv-body cmv-lead">{clean(data.intro)}</div>}
+          {data?.intro && <div className="cmv-body cmv-lead"><CommentaryText text={clean(data.intro)} book={bk.id} chapter={ch} tipAction={toComment} /></div>}
           {verses.map(([v, t], i) => {
             const end = verses[i + 1] ? verses[i + 1][0] - 1 : null;
             return (
-              <section key={v} className="cmv-verse">
+              <section key={v} className="cmv-verse" data-verse={v}>
                 <button className="cmv-ref" onClick={() => openRef({ book: bk.id, chapter: ch, verse: v })} title="Read in the reader">
                   {name} {ch}:{v}{end && end > v ? `–${end}` : ''}
                 </button>
-                <div className="cmv-body">{clean(t)}</div>
+                <div className="cmv-body"><CommentaryText text={clean(t)} book={bk.id} chapter={ch} tipAction={toComment} /></div>
               </section>
             );
           })}
