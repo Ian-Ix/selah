@@ -55,7 +55,7 @@ const NAMES: Record<string, string> = {
 // editions all name the same one.
 const NUMBERED: [string, string][] = [
   ['SA', 'Samuel Sam Sa Sm'], ['KI', 'Kings Kgs Kin Ki Kg'], ['CH', 'Chronicles Chron Chro Chr Ch'],
-  ['CO', 'Corinthians Cor Co'], ['TH', 'Thessalonians Thess Thes Th'], ['TI', 'Timothy Tim Ti'],
+  ['CO', 'Corinthians Cor Co'], ['TH', 'Thessalonians Thess Thes Th'], ['TI', 'Timothy Timm Tim Ti'],
   ['PE', 'Peter Pet Pe Pt'], ['JN', 'John Joh Jn Jhn Jo'],
 ];
 
@@ -254,7 +254,9 @@ export function findRefs(text: string, ctx: RefContext): FoundRef[] {
     if (dot && versesIn(book, chapter)) {
       const j = end + dot[0].length;
       const stop = at(VERSE, j);
-      if (stop && at(/(?=\s*[,;)\]]|\.?\s*$|\.\s*[,;)\]])/y, j + stop[0].length)) {
+      // "Ecclesiastes 7.29" is plain enough; "1 Sam. 1. 3" has to be followed by an end.
+      const ends = dot[0] === '.' ? ENDS : /(?=\s*[,;)\]]|\.?\s*$|\.\s*[,;)\]])/y;
+      if (stop && at(ends, j + stop[0].length)) {
         const v = verses(start, j, book, chapter, true);
         if (v) return list(v.end, book, chapter, v.last);
       }
