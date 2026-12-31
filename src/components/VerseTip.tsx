@@ -61,7 +61,9 @@ export function VerseTip({ tip, onClose }: { tip: VerseTipState; onClose: () => 
   const vv = window.visualViewport;
   const top = vv?.offsetTop ?? 0;
   const below = rect.top - top < top + (vv?.height ?? window.innerHeight) - rect.bottom;
-  const style = below ? { left, top: rect.bottom + 8 } : { left, bottom: document.documentElement.clientHeight - rect.top + 8 };
+  // A long passage scrolls inside the card, which never runs off the screen.
+  const maxHeight = Math.max(170, (below ? top + (vv?.height ?? window.innerHeight) - rect.bottom : rect.top - top) - 20);
+  const style = below ? { left, top: rect.bottom + 8, maxHeight } : { left, bottom: document.documentElement.clientHeight - rect.top + 8, maxHeight };
   const text = verses?.map((v) => (verses.length > 1 ? `${v.number} ${v.text}` : v.text)).join(' ') ?? '';
   const chapterName = formatRef({ book: r.book, chapter: r.chapter });
 

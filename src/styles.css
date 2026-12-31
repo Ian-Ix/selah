@@ -1151,6 +1151,9 @@ body:has(.picker-wrap) .corners { opacity: 0; pointer-events: none; }
 .ref-suggest-item[aria-selected='true'] { background: var(--accent-soft); color: var(--accent); }
 .ref-suggest-item span { color: var(--ink-3); }
 .ref-suggest-hint { padding: 8px 10px; font-size: 13px; color: var(--ink-3); }
+.verse-tip { display: flex; flex-direction: column; }
+.verse-tip > * { flex: none; }
+.verse-tip > p { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .verse-tip h4 { font-size: 21px; }
 /* Bible references in a commentary. The area that takes a tap is taller and wider than the words. */
 .cref { position: relative; white-space: nowrap; color: var(--accent); cursor: pointer; border-radius: 4px; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 32%, transparent); text-decoration-thickness: 1px; text-underline-offset: 0.2em; -webkit-tap-highlight-color: transparent; }
