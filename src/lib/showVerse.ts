@@ -44,7 +44,7 @@ export function showVerse(from: number, to = from): boolean {
 
 /** A soft wash of gold that fades in and slowly out. */
 export function glow(el: HTMLElement) {
-  const off = { backgroundColor: 'transparent', boxShadow: '0 0 0 0 transparent' };
+  // It starts and ends at whatever the element already looks like (a verse may be picked or highlighted).
   const on = { backgroundColor: 'var(--glow)', boxShadow: '0 0 18px 5px var(--glow)' };
-  el.animate([off, { ...on, offset: 0.18 }, { ...on, offset: 0.45 }, off], { duration: 2200, easing: 'ease-in-out' });
+  el.animate([{ ...on, offset: 0.18 }, { ...on, offset: 0.45 }], { duration: 2200, easing: 'ease-in-out' });
 }
