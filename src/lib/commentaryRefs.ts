@@ -60,6 +60,15 @@ const NUMBERED: [string, string][] = [
 ];
 
 const ORDINALS = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' ');
+const TENS = 'twent thirt fort fift sixt sevent eight ninet'.split(' ');
+const TENTH = `(?:${TENS.join('|')})`;
+/** "eighty-second", "hundred and tenth", "thirtieth". */
+const ORDINAL = `(?:(?:one\\s)?hundred\\s(?:and\\s)?)?(?:${TENTH}y[-\\s])?(?:${ORDINALS.join('|')})|(?:(?:one\\s)?hundred\\s(?:and\\s)?)?${TENTH}ieth|hundredth`;
+const ordinal = (s: string): number => {
+  const tens = TENS.findIndex((t) => new RegExp(`\\b${t}(?:y\\b|ieth$)`).test(s)) + 2;
+  const units = ORDINALS.indexOf(s.split(/[-\s]/).pop()!) + 1;
+  return (s.includes('hundred') ? 100 : 0) + (units === 20 || tens === 1 ? 0 : tens * 10) + units;
+};
 
 interface Name {
   id: string;
@@ -86,7 +95,7 @@ const HEAD = new RegExp(
     `(?:([1-3]|I{1,3}|1st|2nd|3rd|First|Second|Third)\\.?\\s?(${NUMS}))(?![A-Za-z0-9])`, // 1, 2
     `(${NUMS})([1-3])(?=\\s\\d)`, // 3, 4
     `(${ONE}|${NUMS})(?![A-Za-z0-9])`, // 5
-    `(\\d{1,3})(?:st|nd|rd|th|d)\\s+(?=[Cc]hap|[Pp]salm)|(${ORDINALS.join('|')})\\s+(?=[Cc]hap|[Pp]salm)`, // 6, 7
+    `(\\d{1,3})(?:st|nd|rd|th|d)\\s+(?=[Cc]hap|[Pp]salm)|(${ORDINAL})\\s+(?=[Cc]hap|[Pp]salm)`, // 6, 7
     `([Cc]hapters?|[Cc]haps?|[Cc]hs?)(?=[\\s.]*[\\divxlc])`, // 8
     `([Vv]erses?|[Vv]ers?|[Vv]{1,2}s?)(?=[\\s.]*\\d)`, // 9
     `(\\d{1,3})(?=:\\d)`, // 10
@@ -300,7 +309,7 @@ export function findRefs(text: string, ctx: RefContext): FoundRef[] {
       // "1 John" without a chapter that John's letter has is John's Gospel after a number.
       if (end === null && m[1] && numbered.get(m[2]) === 'JN' && /^\d$/.test(m[1])) end = place(start + m[0].length - m[2].length, after, 'JHN', false);
     } else if (m[6] || m[7]) {
-      const n = m[6] ? Number(m[6]) : ORDINALS.indexOf(m[7]) + 1;
+      const n = m[6] ? Number(m[6]) : ordinal(m[7]);
       const of = at(re.ofBook, after);
       const psalm = at(re.psalmWord, after);
       const id = of ? (of[1] ? numberedId(of[1], of[2]) : single.get(of[3])?.id) : psalm ? 'PSA' : null;
